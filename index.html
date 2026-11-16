@@ -768,6 +768,10 @@ textarea.form-control{min-height:64px;resize:vertical;}
 .multi-line .multi-amt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .multi-line.multi-head{padding:6px 12px;font-size:11px;color:var(--text3);font-weight:600;background:var(--surface)}
 .multi-line.multi-head span:nth-child(n+2){text-align:right}
+.if-docs{display:flex;flex-direction:column;gap:4px;min-height:34px;border:1px dashed var(--border2);border-radius:var(--r);padding:6px;font-size:12px}
+.if-docs .row{display:flex;align-items:center;gap:6px;background:var(--surface2);border-radius:5px;padding:4px 8px}
+.if-docs .row a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--blue);text-decoration:none}
+.if-docs .row a:hover{text-decoration:underline}
 .qt-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .qt-grid .span2{grid-column:span 2}.qt-grid .span4{grid-column:span 4}
 @media(max-width:900px){.qt-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.qt-grid .span4{grid-column:span 2}}
@@ -1175,7 +1179,14 @@ textarea.form-control{min-height:64px;resize:vertical;}
           </div>
           <div id="hist-summary" style="display:flex;gap:6px 14px;flex-wrap:wrap;justify-content:flex-start;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:5px 12px;font-size:12px;color:var(--text2);"></div>
         </div>
+        <div id="hist-merge-bar" style="display:none;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="mergeStatementFromHistory()">📋 선택 항목 명세서 합치기</button>
+          <button class="btn btn-secondary btn-sm" onclick="document.querySelectorAll('.hist-merge-chk').forEach(c=>c.checked=true)">전체 선택</button>
+          <button class="btn btn-secondary btn-sm" onclick="document.querySelectorAll('.hist-merge-chk').forEach(c=>c.checked=false)">선택 해제</button>
+          <button class="btn btn-secondary btn-sm" onclick="mergeStatementSameDatePartner()">📋 같은 날짜·거래처 합치기</button>
+        </div>
         <div class="card card-table"><table><thead><tr>
+          <th style="width:30px;text-align:center;"><input type="checkbox" id="hist-merge-all" style="width:16px;height:16px;cursor:pointer;" onchange="document.querySelectorAll('.hist-merge-chk').forEach(c=>c.checked=this.checked)"></th>
           <th class="th-sort" onclick="toggleSort('hist','date',renderHistory)">일자<span class="sort-arrow" id="sort-hist-date"></span></th>
           <th class="th-sort" onclick="toggleSort('hist','type',renderHistory)">유형<span class="sort-arrow" id="sort-hist-type"></span></th>
           <th class="th-sort" onclick="toggleSort('hist','code',renderHistory)">품목코드<span class="sort-arrow" id="sort-hist-code"></span></th>
@@ -1950,7 +1961,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
   <div class="modal" style="width:960px;max-width:96vw;">
     <div class="modal-title" id="modal-title">품목 추가</div>
     <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
-      <div class="form-group"><label class="form-label">LG P/No *</label><input class="form-control" type="text" id="if-code" placeholder="예: EAE00220101" oninput="checkDuplicateCode()" onblur="checkDuplicateCode()"><div id="if-code-msg" style="font-size:11px;margin-top:3px;min-height:14px;"></div></div>
+      <div class="form-group"><label class="form-label">LG P/No *</label><input class="form-control" type="text" id="if-code" placeholder="예: EAE00220101" oninput="checkDuplicateCode()" onblur="checkDuplicateCode();itemDocRender()"><div id="if-code-msg" style="font-size:11px;margin-top:3px;min-height:14px;"></div></div>
       <div class="form-group"><label class="form-label">Maker P/no (형명) *</label><input class="form-control" type="text" id="if-name" placeholder="예: CMPP AC275V105K27.5C6R1" oninput="checkDuplicateCode()" onblur="checkDuplicateCode()"><div id="if-name-msg" style="font-size:11px;margin-top:3px;min-height:14px;"></div></div>
     </div>
     <div class="form-grid" style="grid-template-columns:1fr 1fr 1fr 1fr;gap:14px;margin-bottom:14px;">
@@ -2002,6 +2013,20 @@ textarea.form-control{min-height:64px;resize:vertical;}
     </div>
     <input type="hidden" id="if-cat" value="기타">
     <input type="hidden" id="if-edit-code">
+
+    <!-- ── 첨부 자료 (승인원 · 친환경자료) ── -->
+    <div style="border-top:1px solid var(--border2);margin-top:4px;padding-top:14px;margin-bottom:14px;">
+      <div style="font-size:13px;font-weight:600;margin-bottom:10px;">첨부 자료 <span style="font-size:11px;font-weight:400;color:var(--text3);">(파일당 10MB 이하 · 올리면 바로 저장됩니다)</span></div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;">
+        <div><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;"><span class="form-label" style="margin:0">승인원</span>
+          <label class="btn btn-secondary" style="padding:4px 12px;font-size:12px;cursor:pointer;">＋ 파일 첨부<input type="file" multiple style="display:none" onchange="itemDocUpload(this,'승인원')"></label></div>
+          <div id="if-docs-승인원" class="if-docs"></div></div>
+        <div><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;"><span class="form-label" style="margin:0">친환경자료</span>
+          <label class="btn btn-secondary" style="padding:4px 12px;font-size:12px;cursor:pointer;">＋ 파일 첨부<input type="file" multiple style="display:none" onchange="itemDocUpload(this,'친환경자료')"></label></div>
+          <div id="if-docs-친환경자료" class="if-docs"></div></div>
+      </div>
+      <div id="if-docs-progress" style="font-size:11px;color:var(--blue);margin-top:6px;"></div>
+    </div>
 
     <!-- ── 업체별 단가 등록 섹션 (신규 추가 시에만 표시) ── -->
     <div id="if-price-section" style="border-top:1px solid var(--border2);margin-top:4px;padding-top:14px;margin-bottom:14px;">
@@ -2464,7 +2489,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
 /* ── 프로그램 버전 & 새 버전 알림 ──
    GitHub에 새 index.html을 올리면 열려 있는 화면이 5분마다(그리고 창으로 돌아올 때) 확인해서
    상단에 '새 버전' 알림을 띄움 → [지금 적용]을 누르면 새 파일을 받아 바로 적용 (Ctrl+F5 불필요) */
-const APP_VERSION = '2026.11.12-7';
+const APP_VERSION = '2026.11.16-8';
 (function(){
   const lbl = document.getElementById('app-version-label');
   if(lbl) lbl.textContent = '버전 ' + APP_VERSION;
@@ -2585,6 +2610,7 @@ window._onDataUpdate = function(type) {
   if(activeTab==='dailystock') renderDailyStock();
   if(activeTab==='stockalert') renderStockAlert();
   if(activeTab==='filevault') renderFileVault();
+  if(type==='files' && document.getElementById('item-modal')?.classList.contains('open')) itemDocRender();
   if(activeTab==='customers') renderCustomers();
   if(activeTab==='invoice') renderIvSavedList();
 };
@@ -5131,14 +5157,22 @@ function renderHistory() {
        ${part('출고', so, 'var(--red)')}`;
   }
 
+  // 명세서 합치기 버튼 영역
+  const mergeBar=document.getElementById('hist-merge-bar');
+  if(mergeBar){
+    const hasOut=f.some(h=>h.type==='out');
+    mergeBar.style.display=hasOut?'flex':'none';
+  }
+
   document.getElementById('hist-body').innerHTML = f.length === 0
-    ? `<tr><td colspan="14"><div class="empty">내역이 없습니다.</div></td></tr>`
+    ? `<tr><td colspan="15"><div class="empty">내역이 없습니다.</div></td></tr>`
     : f.map(h => {
       const item = getItem(h.itemName);
       const code = item ? item.code : '—';
       const maker = item ? (item.maker||'—') : '—';
       const bmDisp = h.billMonth ? `<span style="font-size:11px;background:var(--purple-bg,#f3e8ff);color:#7C3AED;border-radius:4px;padding:1px 6px;font-weight:600;">${h.billMonth.slice(2,4)}년 ${parseInt(h.billMonth.slice(5,7))}월</span>` : (h.type==='out'?'<span style="font-size:11px;color:var(--text3)">—</span>':'');
       return `<tr>
+      <td style="text-align:center;">${h.type==='out'?`<input type="checkbox" class="hist-merge-chk" value="${h._id}" style="width:16px;height:16px;cursor:pointer;">`:''}</td>
       <td>${h.date}</td>
       <td><span class="badge ${h.type==='in'?'badge-green':'badge-red'}">${h.type==='in'?'▼ 입고':'▲ 출고'}</span></td>
       <td class="mono" style="font-size:11px;color:var(--text2)">${code}</td>
@@ -5431,7 +5465,7 @@ async function multiSave(type){
   if(type==='out'){
     common.billMonth=multiText('out-billmonth');
     common.orderDate=multiText('out-orderdate');
-    common.seller=multiText('out-seller');common.manager=multiText('out-manager');common.receiver=multiText('out-receiver');
+    common.seller=multiText('out-seller');common.manager=multiText('out-manager');common.receiver=multiText('out-receiver');common.note=(document.getElementById('out-note2')||{}).value||'';
     if(!common.billMonth){if(!confirm('마감월이 비어 있습니다. 출고일자 기준 마감월로 등록할까요?'))return;
       common.billMonth=date.slice(0,7);document.getElementById('out-billmonth').value=common.billMonth;}
     const stockIssues=lines.filter(l=>{const item=getItems().find(x=>x.code===l.code);return item&&Number(item.stock)<l.qty;});
@@ -5441,10 +5475,14 @@ async function multiSave(type){
   const btn=document.getElementById('multi-save-'+type);btn.disabled=true;
   try{
     await withSync(()=>window._db_commitMultiInOut(type,lines,common));
+    const savedLines=[...lines];
     const n=lines.length;multiLines[type]=[];multiRender(type);
     clearForm(type);
     showToast('✓ '+n+'개 품목 '+(type==='in'?'입고':'출고')+' 등록 완료');
-    if(type==='out')alert(n+'개 품목 출고가 완료되었습니다. 거래명세서는 이력 조회에서 확인하세요.');
+    if(type==='out'){
+      const rows=savedLines.map(l=>{const item=getItem(l.itemName);return{itemName:l.itemName,qty:l.qty,price:l.price,amount:(l.qty||0)*(l.price||0),code:l.code||item?.code||'',boxQty:Number(item?.boxQty)||0,note:''};});
+      printStatement({date:common.date,dest:common.partner||'',seller:common.seller||'',manager:common.manager||'',receiver:common.receiver||'',billMonth:common.billMonth||'',currency:(document.getElementById('out-currency')||{}).value||'KRW',note:common.note||'',rows});
+    }
   }catch(e){console.error(e);alert('등록 실패: '+(e?.message||String(e))+'\n트랜잭션이 완료되지 않았다면 변경사항은 저장되지 않습니다.');}
   finally{btn.disabled=false;}
 }
@@ -5917,22 +5955,8 @@ async function bulkFixHistoryPartners() {
 function printFromHistory(id) {
   const h = getHistory().find(x => x._id === id);
   if(!h || h.type!=='out') { showToast('⚠ 출고 내역을 찾을 수 없습니다.'); return; }
-  // 같은 출고일/거래처/통화/마감월의 모든 품목을 한 장의 명세서로 묶음.
-  // 이력은 읽기만 하며 기존 기록 및 재고를 변경하지 않습니다.
-  const group = getHistory().filter(x => x.type==='out' &&
-    x.date===h.date && (x.partner||'')===(h.partner||'') &&
-    (x.currency||'KRW')===(h.currency||'KRW') &&
-    (x.billMonth||x.date.slice(0,7))===(h.billMonth||h.date.slice(0,7)));
-  group.sort((a,b)=>String(a.createdAt?.seconds||0).localeCompare(String(b.createdAt?.seconds||0)) || String(a._id).localeCompare(String(b._id)));
-  // 합치기 전에 확인: [예] 같은 날/거래처 전체, [아니오] 선택한 출고 건만 인쇄.
-  // 기존 출고 이력은 조회만 하며 수정하지 않습니다.
-  let printGroup=group;
-  if(group.length>1){
-    const summary=group.map((x,i)=>`${i+1}. ${x.itemName||'품목명 없음'} / ${Number(x.qty)||0}개`).join('\n');
-    const preview=summary.length>1300 ? summary.slice(0,1300)+'\n…(이하 생략)' : summary;
-    const merge=confirm(`같은 날짜·거래처의 출고 품목 ${group.length}건이 있습니다.\n\n${preview}\n\n거래명세서에 모두 합치시겠습니까?\n\n[확인(예)] 전체 품목 합쳐서 출력\n[취소(아니오)] 선택한 품목만 출력`);
-    if(!merge)printGroup=[h];
-  }
+  // 선택한 출고 건만 명세서 출력 (목록 전체 출고 등록 시에는 별도로 전체 명세서 출력됨)
+  const printGroup=[h];
   const rows=printGroup.map(x=>{
     const item=getItem(x.itemName);
     return {itemName:x.itemName,qty:Number(x.qty)||0,code:item?.code||'',
@@ -5942,6 +5966,110 @@ function printFromHistory(id) {
   printStatement({date:h.date,dest:h.partner||'',seller:h.seller||'',manager:h.manager||'',
     receiver:h.receiver||'',billMonth:h.billMonth||'',currency:h.currency||'KRW',
     note:h.note||'',rows});
+}
+
+/* ── 명세서 합치기: 체크박스 선택 항목 ── */
+function mergeStatementFromHistory(){
+  const ids=[...document.querySelectorAll('.hist-merge-chk:checked')].map(c=>c.value);
+  if(!ids.length){alert('합칠 출고 항목을 체크박스로 선택하세요.');return;}
+  const hist=getHistory();
+  const selected=ids.map(id=>hist.find(x=>x._id===id)).filter(x=>x&&x.type==='out');
+  if(!selected.length){alert('선택한 항목 중 출고 내역이 없습니다.');return;}
+  const dates=[...new Set(selected.map(x=>x.date))];
+  if(dates.length>1){alert('날짜가 다른 항목은 합칠 수 없습니다.\n선택된 날짜: '+dates.join(', '));return;}
+  const partners=[...new Set(selected.map(x=>x.partner||''))];
+  if(partners.length>1){alert('거래처가 다른 항목은 합칠 수 없습니다.\n선택된 거래처: '+partners.join(', '));return;}
+  selected.sort((a,b)=>String(a.createdAt?.seconds||0).localeCompare(String(b.createdAt?.seconds||0))||String(a._id).localeCompare(String(b._id)));
+  const first=selected[0];
+  const rows=selected.map(x=>{
+    const item=getItem(x.itemName);
+    return{itemName:x.itemName,qty:Number(x.qty)||0,code:item?.code||'',
+      price:Number(x.price)||0,amount:Number.isFinite(Number(x.amount))?Number(x.amount):Number(x.qty||0)*Number(x.price||0),
+      note:x.note||'',boxQty:Number(item?.boxQty)||0};
+  });
+  const mergedNote=[...new Set(selected.map(x=>(x.note||'').trim()).filter(Boolean))].join('\n');
+  printStatement({date:first.date,dest:first.partner||'',seller:first.seller||'',manager:first.manager||'',
+    receiver:first.receiver||'',billMonth:first.billMonth||'',currency:first.currency||'KRW',
+    note:mergedNote,rows});
+}
+
+/* ── 명세서 합치기: 같은 날짜·거래처 자동 ── */
+function mergeStatementSameDatePartner(){
+  const ids=[...document.querySelectorAll('.hist-merge-chk:checked')].map(c=>c.value);
+  let base;
+  if(ids.length===1){
+    base=getHistory().find(x=>x._id===ids[0]);
+  }else if(ids.length>1){
+    alert('같은 날짜·거래처 합치기는 기준이 될 출고 항목 1개만 선택하세요.');return;
+  }
+  if(!base){
+    _openMergeDatePartnerModal();return;
+  }
+  _executeMergeSameDatePartner(base);
+}
+function _executeMergeSameDatePartner(base){
+  if(!base||base.type!=='out'){alert('출고 내역을 찾을 수 없습니다.');return;}
+  const group=getHistory().filter(x=>x.type==='out'&&
+    x.date===base.date&&(x.partner||'')===(base.partner||'')&&
+    (x.currency||'KRW')===(base.currency||'KRW')&&
+    (x.billMonth||x.date.slice(0,7))===(base.billMonth||base.date.slice(0,7)));
+  group.sort((a,b)=>String(a.createdAt?.seconds||0).localeCompare(String(b.createdAt?.seconds||0))||String(a._id).localeCompare(String(b._id)));
+  const rows=group.map(x=>{
+    const item=getItem(x.itemName);
+    return{itemName:x.itemName,qty:Number(x.qty)||0,code:item?.code||'',
+      price:Number(x.price)||0,amount:Number.isFinite(Number(x.amount))?Number(x.amount):Number(x.qty||0)*Number(x.price||0),
+      note:x.note||'',boxQty:Number(item?.boxQty)||0};
+  });
+  const mergedNote=[...new Set(group.map(x=>(x.note||'').trim()).filter(Boolean))].join('\n');
+  printStatement({date:base.date,dest:base.partner||'',seller:base.seller||'',manager:base.manager||'',
+    receiver:base.receiver||'',billMonth:base.billMonth||'',currency:base.currency||'KRW',
+    note:mergedNote,rows});
+}
+
+/* ── 날짜·거래처 선택 모달 (자동완성) ── */
+function _openMergeDatePartnerModal(){
+  const partners=[...new Set(getHistory().filter(x=>x.type==='out').map(x=>x.partner||'').filter(Boolean))].sort();
+  let md=document.getElementById('merge-dp-modal');
+  if(md){md.remove();}
+  md=document.createElement('div');md.id='merge-dp-modal';
+  md.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999;';
+  md.innerHTML=`<div style="background:var(--bg);border-radius:var(--r);padding:24px;width:380px;max-width:90vw;box-shadow:0 8px 32px rgba(0,0,0,.3);">
+    <h3 style="margin:0 0 16px;font-size:16px;">같은 날짜·거래처 명세서 합치기</h3>
+    <label style="font-size:13px;font-weight:600;">출고 날짜</label>
+    <input type="date" id="merge-dp-date" value="${TODAY}" style="width:100%;padding:8px;margin:4px 0 12px;border:1px solid var(--border);border-radius:var(--r);font-size:14px;background:var(--surface);color:var(--text);">
+    <label style="font-size:13px;font-weight:600;">거래처</label>
+    <div style="position:relative;">
+      <input type="text" id="merge-dp-partner" placeholder="거래처 검색..." autocomplete="off" style="width:100%;padding:8px;margin:4px 0 0;border:1px solid var(--border);border-radius:var(--r);font-size:14px;background:var(--surface);color:var(--text);">
+      <div id="merge-dp-dropdown" style="display:none;position:absolute;top:100%;left:0;right:0;max-height:200px;overflow-y:auto;background:var(--surface);border:1px solid var(--border);border-radius:0 0 var(--r) var(--r);z-index:10;box-shadow:0 4px 12px rgba(0,0,0,.15);"></div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px;">
+      <button class="btn btn-secondary" onclick="document.getElementById('merge-dp-modal').remove()">취소</button>
+      <button class="btn btn-primary" onclick="_mergeDpConfirm()">확인</button>
+    </div>
+  </div>`;
+  document.body.appendChild(md);
+  const inp=document.getElementById('merge-dp-partner');
+  const dd=document.getElementById('merge-dp-dropdown');
+  function showDD(filter){
+    const q=(filter||'').toLowerCase();
+    const list=q?partners.filter(p=>p.toLowerCase().includes(q)):partners;
+    if(!list.length){dd.style.display='none';return;}
+    dd.innerHTML=list.map(p=>`<div style="padding:8px 10px;cursor:pointer;font-size:13px;border-bottom:1px solid var(--border);" onmousedown="document.getElementById('merge-dp-partner').value='${p.replace(/'/g,"\\'")}';document.getElementById('merge-dp-dropdown').style.display='none';">${p}</div>`).join('');
+    dd.style.display='block';
+  }
+  inp.addEventListener('focus',()=>showDD(inp.value));
+  inp.addEventListener('input',()=>showDD(inp.value));
+  inp.addEventListener('blur',()=>setTimeout(()=>{dd.style.display='none';},200));
+  document.getElementById('merge-dp-date').focus();
+}
+function _mergeDpConfirm(){
+  const dateStr=document.getElementById('merge-dp-date').value;
+  const partnerStr=document.getElementById('merge-dp-partner').value.trim();
+  if(!dateStr){alert('날짜를 선택하세요.');return;}
+  const matches=getHistory().filter(x=>x.type==='out'&&x.date===dateStr&&(x.partner||'')===partnerStr);
+  if(!matches.length){alert('해당 날짜·거래처의 출고 내역이 없습니다.');return;}
+  document.getElementById('merge-dp-modal').remove();
+  _executeMergeSameDatePartner(matches[0]);
 }
 
 /* ── 명세서 미리보기/인쇄 (출고 등록 없이 단독 실행) ── */
@@ -6280,7 +6408,61 @@ function openItemModal() {
   // 단가 섹션 초기화 (신규 추가 시 표시)
   document.getElementById('if-price-rows').innerHTML='';
   document.getElementById('if-price-section').style.display='';
+  itemDocRender();
   document.getElementById('item-modal').classList.add('open');
+}
+/* ── 품목 첨부 자료 (승인원 · 친환경자료): 파일 보관함(files)에 품목코드·종류와 함께 저장 ── */
+const ITEM_DOC_TYPES=['승인원','친환경자료'];
+function itemDocCode(){ return (document.getElementById('if-edit-code').value||document.getElementById('if-code').value||'').trim(); }
+function itemDocsOf(code,type){ return getFiles().filter(f=>f.itemCode===code&&(!type||f.docType===type)); }
+function itemDocRender(){
+  const code=itemDocCode();
+  const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  ITEM_DOC_TYPES.forEach(t=>{
+    const el=document.getElementById('if-docs-'+t); if(!el) return;
+    const list=code?itemDocsOf(code,t):[];
+    el.innerHTML=list.length?list.map(f=>`<div class="row"><a href="${esc(f.url)}" target="_blank" download="${esc(f.name)}" title="${esc(f.name)} · ${esc(f.uploadedAt||'')} ${esc(f.uploadedBy||'')}">📎 ${esc(f.name)}</a><span style="color:var(--text3);font-size:10px;white-space:nowrap">${typeof formatBytes==='function'?formatBytes(f.size):''}</span><button type="button" class="btn btn-danger btn-sm" style="padding:1px 7px" data-id="${esc(f._id)}" onclick="itemDocDelete(this.dataset.id)">×</button></div>`).join('')
+      :`<div style="color:var(--text3);padding:4px 2px">${code?'첨부된 파일이 없습니다.':'LG P/No를 먼저 입력하세요.'}</div>`;
+  });
+}
+async function itemDocUpload(input,type){
+  const files=[...input.files]; input.value='';
+  if(!files.length) return;
+  const code=itemDocCode();
+  if(!code){ showToast('⚠ LG P/No를 먼저 입력한 뒤 첨부하세요.'); return; }
+  const prog=document.getElementById('if-docs-progress');
+  const user=window._auth?.currentUser;
+  const now=new Date().toLocaleDateString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit'});
+  let ok=0;
+  for(const file of files){
+    if(file.size>10*1024*1024){ showToast(`⚠ "${file.name}" 은 10MB를 넘어 올리지 못했습니다.`); continue; }
+    try{
+      /* 파일 보관함과 같은 위치(files/ 바로 아래)에 저장 — 하위 폴더는 저장소 규칙에 막힐 수 있음 */
+      const safe=t=>String(t).replace(/[\/#?\[\]*]/g,'_');
+      const storagePath=`files/${Date.now()}_${safe(code)}_${type}_${safe(file.name)}`;
+      let lastP=-1, lastT=Date.now();
+      const up=window._storage_upload(file,storagePath,p=>{ if(p!==lastP){ lastP=p; lastT=Date.now(); } prog.textContent=`업로드 중: ${file.name} ${p}%`; });
+      /* 40초 동안 진행이 없으면 멈춘 것으로 보고 알림 */
+      const stall=new Promise((_,rej)=>{ const t=setInterval(()=>{ if(Date.now()-lastT>40000){ clearInterval(t); rej(new Error('40초 동안 진행되지 않았습니다. 파일 보관함 업로드가 되는지, Firebase Storage 설정을 확인해 주세요.')); } },2000); up.finally(()=>clearInterval(t)); });
+      const url=await Promise.race([up,stall]);
+      await window._db_addFileMeta({ name:file.name, size:file.size, url, storagePath, itemCode:code, docType:type,
+        uploadedBy:user?.email||'알 수 없음', uploadedAt:now, note:`${type} · ${code}` });
+      ok++;
+    }catch(e){ console.error(e); alert('⚠ "'+file.name+'" 업로드 실패\n'+(e.code?'['+e.code+'] ':'')+(e.message||e)); }
+  }
+  prog.textContent='';
+  if(ok) showToast(`✓ ${type} ${ok}개 첨부 완료`);
+  itemDocRender();
+}
+async function itemDocDelete(id){
+  const f=getFiles().find(x=>x._id===id);
+  if(!f || !confirm(`"${f.name}" 첨부를 삭제하시겠습니까?`)) return;
+  try{
+    if(f.storagePath) await window._storage_delete(f.storagePath);
+    await window._db_deleteFileMeta(id);
+    showToast('✓ 첨부를 삭제했습니다.');
+  }catch(e){ showToast('⚠ 삭제 실패: '+(e.message||e)); }
+  itemDocRender();
 }
 function closeItemModal(){ document.getElementById('item-modal').classList.remove('open'); }
 // 품목 추가/수정 모달은 배경 클릭으로 닫히지 않음 (실수 방지)
@@ -6297,6 +6479,7 @@ function editItem(code) {
   existingPrices.forEach(p=>addItemPriceRow(p));
   document.getElementById('if-price-section').style.display='';
   document.getElementById('if-code').value=i.code;
+  itemDocRender();
   document.getElementById('if-name').value=i.name;
   document.getElementById('if-unit').value=i.unit;
   document.getElementById('if-cat').value=i.cat;
