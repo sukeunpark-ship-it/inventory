@@ -331,11 +331,14 @@
           afterStock:newStock,note:l.note,price:l.price,amount,currency:l.currency,
           ...(type==='in'?{boxW:l.boxW||0,boxD:l.boxD||0,boxH:l.boxH||0,boxWt:l.boxWt||0}:
           {billMonth:common.billMonth,orderDate:common.orderDate,seller:common.seller,manager:common.manager,receiver:common.receiver}),
+          priceManual:!!l.priceManual, isSample:!!l.isSample,
           createdBy:common.createdBy,createdAt:serverTimestamp()
         });
-        tx.set(financeRef, {date:common.date,type:type==='in'?'매입':'매출',itemName:l.itemName,
-          qty:l.qty,price:l.price,amount,partner:common.partner,paid:'paid',note:l.note,
-          historyId:historyRef.id,createdBy:common.createdBy,createdAt:serverTimestamp()});
+        if(!l.isSample) {
+          tx.set(financeRef, {date:common.date,type:type==='in'?'매입':'매출',itemName:l.itemName,
+            qty:l.qty,price:l.price,amount,partner:common.partner,paid:'paid',note:l.note,
+            historyId:historyRef.id,createdBy:common.createdBy,createdAt:serverTimestamp()});
+        }
         results.push({itemName:l.itemName,afterStock:newStock});
       }
       return results;
@@ -404,12 +407,18 @@
   window._db_deleteBuyPriceHistory = async (id) => {
     await deleteDoc(doc(db, "buyPriceHistory", id));
   };
+  window._db_updateBuyPriceHistory = async (id, obj) => {
+    await setDoc(doc(db, "buyPriceHistory", id), { ...obj }, { merge: true });
+  };
   // LG인정가 변동 이력
   window._db_addLgPriceHistory = async (obj) => {
     await addDoc(collection(db, "lgPriceHistory"), { ...obj, createdAt: serverTimestamp() });
   };
   window._db_deleteLgPriceHistory = async (id) => {
     await deleteDoc(doc(db, "lgPriceHistory", id));
+  };
+  window._db_updateLgPriceHistory = async (id, obj) => {
+    await setDoc(doc(db, "lgPriceHistory", id), { ...obj }, { merge: true });
   };
   // 발주
   window._db_addOrder = async (obj) => {
@@ -654,8 +663,8 @@ textarea.form-control{min-height:64px;resize:vertical;}
 .empty{text-align:center;padding:32px;color:var(--text3);font-size:13px;}
 
 /* Toast */
-#toast{position:fixed;bottom:24px;right:24px;background:var(--text);color:#fff;padding:10px 18px;border-radius:var(--rl);font-size:13px;font-weight:500;opacity:0;transform:translateY(8px);transition:all .2s;pointer-events:none;z-index:9998;}
-#toast.show{opacity:1;transform:translateY(0);}
+#toast{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(0.95);background:rgba(0,0,0,0.85);color:#fff;padding:16px 32px;border-radius:var(--rl);font-size:15px;font-weight:600;opacity:0;transition:all .25s;pointer-events:none;z-index:9998;text-align:center;max-width:90vw;box-shadow:0 8px 32px rgba(0,0,0,0.3);}
+#toast.show{opacity:1;transform:translate(-50%,-50%) scale(1);}
 
 /* Modal */
 .modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:200;align-items:center;justify-content:center;}
@@ -1014,6 +1023,13 @@ textarea.form-control{min-height:64px;resize:vertical;}
               </div>
               <div class="form-group"><label class="form-label">입고 금액</label><div class="form-control" id="in-amount" style="background:var(--surface2);color:var(--green);font-weight:600;">—</div></div>
               <div class="form-group"><label class="form-label">비고</label><textarea class="form-control" id="in-note2" placeholder="메모 (선택)" rows="3" style="resize:vertical;min-height:62px;"></textarea></div>
+              <div class="form-group" style="display:flex;align-items:center;gap:8px;padding-top:22px;">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;color:var(--text2);user-select:none;">
+                  <input type="checkbox" id="in-sample" style="width:16px;height:16px;cursor:pointer;accent-color:#8B5CF6;">
+                  <span style="font-weight:600;color:#8B5CF6;">샘플</span>
+                  <span style="font-size:11px;color:var(--text3);">(재무·마감 제외)</span>
+                </label>
+              </div>
             </div>
             <input type="hidden" id="in-currency" value="KRW">
             <div class="multi-panel" id="multi-panel-in"><div class="multi-heading">입고 품목 목록 <span id="multi-count-in">0개</span></div><div id="multi-list-in" class="multi-list"><div class="multi-empty">품목을 선택하고 수량을 입력한 뒤 ‘품목 목록에 추가’를 누르세요.</div></div></div>
@@ -1079,6 +1095,13 @@ textarea.form-control{min-height:64px;resize:vertical;}
             <div class="inout-row-note">
               <div class="form-group"><label class="form-label">인수자 <span style="font-size:10px;color:var(--text3);font-weight:400;">(명세서에 표시)</span></label><input class="form-control" type="text" id="out-receiver" placeholder="인수자 이름"></div>
               <div class="form-group"><label class="form-label">비고</label><textarea class="form-control" id="out-note2" placeholder="메모 (선택)" rows="3" style="resize:vertical;min-height:62px;"></textarea></div>
+              <div class="form-group" style="display:flex;align-items:center;gap:8px;padding-top:22px;">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;color:var(--text2);user-select:none;">
+                  <input type="checkbox" id="out-sample" style="width:16px;height:16px;cursor:pointer;accent-color:#8B5CF6;">
+                  <span style="font-weight:600;color:#8B5CF6;">샘플</span>
+                  <span style="font-size:11px;color:var(--text3);">(재무·마감 제외)</span>
+                </label>
+              </div>
             </div>
             <div class="multi-panel" id="multi-panel-out"><div class="multi-heading">출고 품목 목록 <span id="multi-count-out">0개</span></div><div id="multi-list-out" class="multi-list"><div class="multi-empty">품목을 선택하고 수량을 입력한 뒤 ‘품목 목록에 추가’를 누르세요.</div></div></div>
             <div class="form-actions">
@@ -1392,7 +1415,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
         </div>
         <div id="orders-overdue"></div>
         <div class="card card-table">
-          <table><thead><tr><th>발주일</th><th>LG 코드</th><th>품목명</th><th>공급업체</th><th>발주 수량</th><th>단가</th><th>금액</th><th>납기일</th><th>단계</th><th>관리</th></tr></thead>
+          <table><thead><tr><th>발주일</th><th>LG 코드</th><th>품목명</th><th>공급업체</th><th>발주자</th><th>발주 수량</th><th>단가</th><th>금액</th><th>납기일</th><th>단계</th><th>관리</th></tr></thead>
           <tbody id="orders-body"></tbody></table>
         </div>
       </div>
@@ -1423,8 +1446,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
       <div class="tab-content" id="tab-dailystock">
         <div class="card" style="margin-bottom:14px;">
           <div class="card-body" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-            <input class="form-control" type="text" id="ds-search" placeholder="품목명·코드·Maker 검색..." oninput="dsFilterItems()" style="width:220px;">
-            <select class="form-control" id="ds-item" onchange="renderDailyStock()" style="flex:1;min-width:240px;"></select>
+            <div class="inout-combo-wrap" style="flex:1;min-width:480px;"><input type="text" class="form-control" id="ds-item-search" placeholder="품목명·코드·Maker 검색..." autocomplete="off" oninput="dsComboFilter(this.value);dsSummaryRefresh()" onfocus="dsComboOpen()" onkeydown="dsComboKey(event)" onblur="setTimeout(()=>{const d=document.getElementById('ds-item-dropdown');if(d)d.classList.remove('open');},150)"><div class="inout-combo-dropdown" id="ds-item-dropdown"></div></div><select id="ds-item" style="display:none"></select>
             <select class="form-control" id="ds-days" onchange="renderDailyStock()" style="width:140px;">
               <option value="lt" selected>리드타임 기준</option><option value="30">30일</option><option value="60">60일</option><option value="90">90일</option><option value="180">180일</option>
             </select>
@@ -2287,7 +2309,10 @@ textarea.form-control{min-height:64px;resize:vertical;}
     <input type="hidden" id="om-edit-id">
     <div class="form-grid" style="margin-top:10px;">
       <div class="form-group" style="margin-bottom:0;"><label class="form-label">공급업체 이메일 <span style="font-weight:400;color:var(--text3)">(메일 보내기용)</span></label><input class="form-control" type="email" id="om-email" placeholder="supplier@example.com"></div>
-      <div class="form-group" style="margin-bottom:0;"><label class="form-label">발주 담당자 연락처 <span style="font-weight:400;color:var(--text3)" id="om-mytel-who"></span></label><input class="form-control" type="text" id="om-mytel" placeholder="010-0000-0000" oninput="poSaveMyTel()"></div>
+      <div class="form-group" style="margin-bottom:0;"><label class="form-label">발주자 <span style="font-weight:400;color:var(--text3)" id="om-mytel-who"></span></label><input class="form-control" type="text" id="om-orderer" placeholder="발주자 이름"></div>
+    </div>
+    <div class="form-grid">
+      <div class="form-group" style="margin-bottom:0;"><label class="form-label">발주 담당자 연락처</label><input class="form-control" type="text" id="om-mytel" placeholder="010-0000-0000" oninput="poSaveMyTel()"></div>
     </div>
     <div style="font-size:11px;color:var(--text3);margin-top:6px;" id="om-pono-hint"></div>
     <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
@@ -2386,6 +2411,13 @@ textarea.form-control{min-height:64px;resize:vertical;}
       </div>
     </div>
 
+    <div style="margin:12px 0;padding:10px 14px;background:var(--surface2);border-radius:var(--r);display:flex;align-items:center;gap:8px;">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;user-select:none;">
+        <input type="checkbox" id="hm-sample" style="width:16px;height:16px;cursor:pointer;accent-color:#8B5CF6;">
+        <span style="font-weight:600;color:#8B5CF6;">샘플</span>
+        <span style="font-size:11px;color:var(--text3);">(체크하면 재무·마감에서 제외, 재고는 반영)</span>
+      </label>
+    </div>
     <input type="hidden" id="hm-currency">
     <input type="hidden" id="hm-id">
     <input type="hidden" id="hm-old-qty">
@@ -2478,6 +2510,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
     <input type="hidden" id="pm-endmonth">
     <input type="hidden" id="pm-edit-id">
     <input type="hidden" id="pm-old-price">
+    <input type="hidden" id="pm-old-applydate">
     <div class="modal-actions">
       <button class="btn btn-secondary" onclick="closePriceModal()">취소</button>
       <button class="btn btn-primary" onclick="savePrice()">✓ 저장</button>
@@ -2489,7 +2522,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
 /* ── 프로그램 버전 & 새 버전 알림 ──
    GitHub에 새 index.html을 올리면 열려 있는 화면이 5분마다(그리고 창으로 돌아올 때) 확인해서
    상단에 '새 버전' 알림을 띄움 → [지금 적용]을 누르면 새 파일을 받아 바로 적용 (Ctrl+F5 불필요) */
-const APP_VERSION = '2026.11.16-8';
+const APP_VERSION = '2026.11.25-7';
 (function(){
   const lbl = document.getElementById('app-version-label');
   if(lbl) lbl.textContent = '버전 ' + APP_VERSION;
@@ -2775,37 +2808,72 @@ async function runReconcile() {
   finally{ _reconcileBusy = false; }
 }
 
-/* ── 단가가 비어 있는 이력에 날짜 기준 단가 자동 반영 ── */
+/* ── 특정 날짜 기준 품목 기본단가 조회 (가격변동 이력 활용) ── */
+function getItemDefaultPriceAtDate(itemName, type, targetDate) {
+  const item = getItem(itemName);
+  if(!item) return 0;
+  const isIn = type==='in';
+  const currentPrice = isIn ? (item.buyPrice||0) : (item.sellPrice||0);
+  // 품목 가격변동 이력에서 적용일 기준 조회
+  const hist = (isIn ? getBuyPriceHistory() : getLgPriceHistory())
+    .filter(h => h.itemName===itemName && h.applyDate)
+    .sort((a,b) => b.applyDate.localeCompare(a.applyDate));
+  if(hist.length===0) return currentPrice;
+  // applyDate <= targetDate인 최신 이력 → 그 시점의 단가
+  const applicable = hist.find(h => h.applyDate <= targetDate);
+  if(applicable) return applicable.newPrice||0;
+  // 모든 이력이 미래 → 가장 오래된 이력의 이전 가격(oldPrice)이 그 날짜의 단가
+  return hist[hist.length-1].oldPrice||0;
+}
+
+/* ── 적용일 기준 단가 자동 반영 (입출고 이력 + 재무관리) ── */
 let _priceBusy = false;
-async function backfillPrices() {
-  if(_priceBusy) return;
+async function backfillPrices(opts) {
+  if(_priceBusy) return 0;
   const hist = getHistory();
+  const fin  = getFinance();
+  const filterItem = opts?.itemName || '';
+  const filterPartner = opts?.partner || '';
+  const filterApplyDate = opts?.applyDate || '';
   const targets = [];
   hist.forEach(h=>{
+    if(h.priceManual) return;                             // 수동 입력 단가는 건너뜀
+    if(filterItem && h.itemName !== filterItem) return;
+    if(filterPartner && h.partner !== filterPartner) return;
+    if(filterApplyDate && h.date < filterApplyDate) return;
     const item = getItem(h.itemName);
     if(!item) return;
     const pType = h.type==='in' ? '매입' : '매출';
     const pp = getPartnerPrice(h.itemName, h.partner, pType, h.date);
-    let price;
+    let price, currency;
     if(pp){
-      price = pp.price||0;                                // 업체별 단가가 있으면 항상 그 단가로 맞춤
-    } else if(!h.price){
-      price = h.type==='in' ? (item.buyPrice||0) : (item.sellPrice||0);
+      price = pp.price||0;
+      currency = pp.currency||'KRW';
     } else {
-      return;                                             // 업체별 단가 없고 이미 단가가 있으면 유지
+      // 업체별 단가 없으면 품목 가격변동 이력에서 해당 날짜의 올바른 단가 조회
+      price = getItemDefaultPriceAtDate(h.itemName, h.type, h.date);
+      currency = h.type==='in' ? (item.buyCurrency||'KRW') : (item.sellCurrency||'KRW');
     }
     if(!price) return;
-    if((h.price||0) === price) return;                    // 이미 동일
-    targets.push({ id:h._id, price, amount: price*(h.qty||0) });
+    if((h.price||0) === price && (h.currency||'KRW') === currency) return;  // 이미 동일
+    targets.push({ id:h._id, price, amount: price*(h.qty||0), currency, itemName:h.itemName, date:h.date, qty:h.qty||0 });
   });
-  if(targets.length===0) return;
+  if(targets.length===0) return 0;
   _priceBusy = true;
+  let updated = 0;
   try{
     for(const t of targets){
-      await window._db_updateHistory(t.id, { price:t.price, amount:t.amount });
+      await window._db_updateHistory(t.id, { price:t.price, amount:t.amount, currency:t.currency });
+      // 재무관리도 함께 업데이트
+      const fRec = fin.find(f=>f.historyId===t.id);
+      if(fRec) {
+        await window._db_updateFinance(fRec._id, { price:t.price, amount:t.amount });
+      }
+      updated++;
     }
   }catch(e){ console.warn('단가 자동 반영 실패', e); }
   finally{ _priceBusy = false; }
+  return updated;
 }
 
 function setSyncState(state) {
@@ -2928,24 +2996,23 @@ function updateAlertBadge() {
   if(mLow) mLow.textContent=danger+warn;
 }
 
-/* ── 업체별 단가 조회 (날짜 기준 — 단가 변동 이력 활용) ── */
+/* ── 업체별 단가 조회 (날짜 기준 — 적용일(applyDate) 기준) ── */
 function getPartnerPrice(itemName, partner, type, asOfDate) {
   const targetDate = asOfDate || TODAY;
 
-  // 1순위: 단가 변동 이력에서 날짜 기준 조회 (가장 정확)
+  // 1순위: 단가 변동 이력에서 적용일 기준 조회 (applyDate <= targetDate인 최신)
   const history = getPriceHistory().filter(h =>
     h.itemName===itemName && h.partner===partner && h.type===type &&
-    h.changeDate && h.changeDate <= targetDate
-  ).sort((a,b) => b.changeDate.localeCompare(a.changeDate));
+    (h.applyDate||h.changeDate) && (h.applyDate||h.changeDate) <= targetDate
+  ).sort((a,b) => (b.applyDate||b.changeDate).localeCompare(a.applyDate||a.changeDate));
 
   if(history.length > 0) {
     const h = history[0];
-    // 이력의 currency는 단가 테이블에서 가져옴
     const priceRec = getPrices().find(p=>p.itemName===itemName&&p.partner===partner&&p.type===type);
-    return { price: h.newPrice, partner, applyDate: h.changeDate, itemName, type, currency: priceRec?.currency||'KRW' };
+    return { price: h.newPrice, partner, applyDate: h.applyDate||h.changeDate, itemName, type, currency: priceRec?.currency||'KRW' };
   }
 
-  // 2순위: 업체별 단가 테이블 (이력 없을 때 fallback)
+  // 2순위: 업체별 단가 테이블 (이력 없을 때 fallback, 적용일 이전만)
   const prices = getPrices().filter(p =>
     p.itemName===itemName && p.partner===partner && p.type===type
   );
@@ -2954,7 +3021,8 @@ function getPartnerPrice(itemName, partner, type, asOfDate) {
     .filter(p => p.applyDate && p.applyDate <= targetDate)
     .sort((a,b) => b.applyDate.localeCompare(a.applyDate));
   if(applicable.length > 0) return applicable[0];
-  return prices.sort((a,b) => a.applyDate?.localeCompare(b.applyDate))[0];
+  // 적용일이 모두 미래이면 null 반환 (미래 단가를 과거에 적용하지 않음)
+  return null;
 }
 
 /* ── 단가 자동 계산 (출고일 기준 단가 적용) ── */
@@ -4694,7 +4762,7 @@ function getClosingData(partnerOverride) {
   const closingDate = (document.getElementById('closing-date')||{}).value || '';
   const startDate   = (document.getElementById('closing-start-date')||{}).value || (month + '-01');
   const rows = getHistory()
-    .filter(h => h.type==='out' && (h.partner||'')===partner && h.date
+    .filter(h => h.type==='out' && !h.isSample && (h.partner||'')===partner && h.date
       && h.billMonth === month)
     .sort((a,b)=>a.date.localeCompare(b.date))
     .map((h,i)=>{
@@ -5174,7 +5242,7 @@ function renderHistory() {
       return `<tr>
       <td style="text-align:center;">${h.type==='out'?`<input type="checkbox" class="hist-merge-chk" value="${h._id}" style="width:16px;height:16px;cursor:pointer;">`:''}</td>
       <td>${h.date}</td>
-      <td><span class="badge ${h.type==='in'?'badge-green':'badge-red'}">${h.type==='in'?'▼ 입고':'▲ 출고'}</span></td>
+      <td><span class="badge ${h.type==='in'?'badge-green':'badge-red'}">${h.type==='in'?'▼ 입고':'▲ 출고'}</span>${h.isSample?'<span class="badge" style="background:#F3E8FF;color:#7C3AED;font-size:10px;margin-left:3px;">샘플</span>':''}</td>
       <td class="mono" style="font-size:11px;color:var(--text2)">${code}</td>
       <td style="font-weight:500">${h.itemName}</td>
       <td style="color:var(--text3)">${maker}</td>
@@ -5234,6 +5302,8 @@ function openHistoryModal(id) {
   document.getElementById('hm-old-qty').value = h.qty;
   document.getElementById('hm-item-name').value = h.itemName;
   document.getElementById('hm-type').value = h.type;
+  const hmSampleEl = document.getElementById('hm-sample');
+  if(hmSampleEl) hmSampleEl.checked = !!h.isSample;
   document.getElementById('hm-type-display').textContent = isOut ? '▲ 출고' : '▼ 입고';
   document.getElementById('hm-type-display').style.color = isOut ? 'var(--red)' : 'var(--green)';
   document.getElementById('hm-item-display').textContent = h.itemName;
@@ -5303,6 +5373,7 @@ async function saveHistoryEdit() {
   const manager  = isOut ? (document.getElementById('hm-manager').value||'') : '';
   const receiver = isOut ? (document.getElementById('hm-receiver').value||'') : '';
   const supplier = !isOut ? partner : '';
+  const isSample = !!(document.getElementById('hm-sample')&&document.getElementById('hm-sample').checked);
   if(newQty===0||isNaN(newQty)){ showToast('⚠ 수량을 입력하세요.'); return; }
 
   const item = getItem(itemName);
@@ -5319,12 +5390,15 @@ async function saveHistoryEdit() {
 
   await withSync(async()=>{
     // 1. 이력 업데이트
-    await window._db_updateHistory(id, { date, qty:newQty, partner, price, amount, note, afterStock:newStock, currency, billMonth, orderDate, seller, manager, receiver, supplier, updatedBy:getCurrentUserLabel() });
+    await window._db_updateHistory(id, { date, qty:newQty, partner, price, amount, note, afterStock:newStock, currency, billMonth, orderDate, seller, manager, receiver, supplier, isSample, updatedBy:getCurrentUserLabel() });
     // 2. 재고 업데이트
     await window._db_updateItem(item.code, { stock: newStock });
-    // 3. 매출·매입 장부 연동 — 같은 이력 ID로 연결된 재무 항목 찾아서 업데이트
+    // 3. 매출·매입 장부 연동
     const linked = getFinance().find(f => f.historyId === id);
-    if(linked) {
+    if(isSample) {
+      // 샘플이면 기존 재무 항목 삭제
+      if(linked) await window._db_deleteFinance(linked._id);
+    } else if(linked) {
       // 기존 재무 항목이 있으면 업데이트
       await window._db_updateFinance(linked._id, {
         date, qty:newQty, price, amount, partner, note,
@@ -5340,7 +5414,7 @@ async function saveHistoryEdit() {
     }
   });
   closeHistoryModal();
-  showToast(`✓ 수정 완료 — 재고 ${item.stock.toLocaleString()}→${newStock.toLocaleString()}${item.unit} / 매출장부 반영`);
+  showToast(`✓ 수정 완료${isSample?' (샘플)':''} — 재고 ${item.stock.toLocaleString()}→${newStock.toLocaleString()}${item.unit}${isSample?'':' / 매출장부 반영'}`);
 }
 
 async function deleteHistory(id) {
@@ -5386,8 +5460,10 @@ function multiAdd(type){
   }
   const price=Number(multiText(type+'-price')||0);
   if(!Number.isFinite(price)||price<0){alert('단가를 확인하세요.');return;}
+  const mPriceEl=document.getElementById(type+'-price');
+  const mSampleEl=document.getElementById(type+'-sample');
   const l={code:item.code,itemName:item.name,qty,price,currency:multiText(type+'-currency')||'KRW',
-    note:multiText(type+'-note2')};
+    note:multiText(type+'-note2'),priceManual:!!(mPriceEl&&mPriceEl._userEdited),isSample:!!(mSampleEl&&mSampleEl.checked)};
   if(type==='in') for(const [key,id] of Object.entries({boxW:'in-box-w',boxD:'in-box-d',boxH:'in-box-h',boxWt:'in-box-wt'}))l[key]=Number(multiText(id))||0;
   multiLines[type].push(l);
   multiRender(type);
@@ -5494,13 +5570,14 @@ function clearForm(p) {
   document.getElementById(p+'-date').value=TODAY;
   const amtEl=document.getElementById(p+'-amount'); if(amtEl) amtEl.textContent='—';
   const prEl=document.getElementById(p+'-price'); if(prEl) prEl.value='';
-  if(p==='in'){ const supEl=document.getElementById('in-supplier'); supEl.value=''; supEl._userEdited=false; const n=document.getElementById('in-note2'); if(n)n.value=''; ['in-box-w','in-box-d','in-box-h','in-box-wt'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';}); }
+  if(p==='in'){ const supEl=document.getElementById('in-supplier'); supEl.value=''; supEl._userEdited=false; const n=document.getElementById('in-note2'); if(n)n.value=''; ['in-box-w','in-box-d','in-box-h','in-box-wt'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';}); const inSmp=document.getElementById('in-sample');if(inSmp)inSmp.checked=false; }
   if(p==='out'){
     ['out-dest','out-manager','out-receiver','out-billmonth','out-boxqty','out-orderdate'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
     const boxUnitEl=document.getElementById('out-boxunit'); if(boxUnitEl) boxUnitEl.textContent='—';
     const sellerEl=document.getElementById('out-seller'); if(sellerEl) sellerEl.value='㈜ 유니솔렉';
     const lastHintEl=document.getElementById('out-last-hint'); if(lastHintEl) lastHintEl.style.display='none';
     const n=document.getElementById('out-note2'); if(n)n.value='';
+    const outSmp=document.getElementById('out-sample');if(outSmp)outSmp.checked=false;
     const makerEl=document.getElementById('out-maker'); if(makerEl) makerEl.textContent='—';
     const outCurrEl=document.getElementById('out-currency'); if(outCurrEl) outCurrEl.value='KRW';
     const outCurrLabel=document.getElementById('out-currency-label'); if(outCurrLabel) outCurrLabel.textContent='';
@@ -5537,16 +5614,20 @@ async function submitIn() {
     const newStock=item.stock+qty;
     const btn=document.getElementById('btn-submit-in');
     if(btn) btn.disabled=true;
+    const isSample = !!(document.getElementById('in-sample')&&document.getElementById('in-sample').checked);
     await withSync(async()=>{
       await window._db_updateItem(item.code, { stock: newStock });
-      const histRef = await window._db_addHistoryRef({ date, type:'in', itemName, qty, partner:supplier, supplier, afterStock:newStock, note, price, amount, currency, boxW:inBoxW, boxD:inBoxD, boxH:inBoxH, boxWt:inBoxWt, createdBy:getCurrentUserLabel() });
-      await window._db_addFinance({ date, type:'매입', itemName, qty, price, amount, partner:supplier, paid, note, historyId: histRef?.id||'', createdBy:getCurrentUserLabel() });
-      if(paid==='unpaid' && amount>0) {
-        await window._db_addReceivable({ date, type:'미지급', partner:supplier, itemName, amount, status:'미결', dueDate:'' });
+      const inPriceEl = document.getElementById('in-price');
+      const histRef = await window._db_addHistoryRef({ date, type:'in', itemName, qty, partner:supplier, supplier, afterStock:newStock, note, price, amount, currency, boxW:inBoxW, boxD:inBoxD, boxH:inBoxH, boxWt:inBoxWt, priceManual:!!(inPriceEl&&inPriceEl._userEdited), isSample, createdBy:getCurrentUserLabel() });
+      if(!isSample) {
+        await window._db_addFinance({ date, type:'매입', itemName, qty, price, amount, partner:supplier, paid, note, historyId: histRef?.id||'', createdBy:getCurrentUserLabel() });
+        if(paid==='unpaid' && amount>0) {
+          await window._db_addReceivable({ date, type:'미지급', partner:supplier, itemName, amount, status:'미결', dueDate:'' });
+        }
       }
     });
     if(btn) btn.disabled=false;
-    showToast(`✓ 입고 완료: ${itemName} +${qty}${item.unit} / ${won(amount)}`);
+    showToast(`✓ 입고 완료${isSample?' (샘플)':''}: ${itemName} +${qty}${item.unit} / ${won(amount)}`);
     clearForm('in');
   } catch(e) {
     alert('⚠ 입고 등록 오류:\n' + (e?.message || String(e)));
@@ -5600,19 +5681,22 @@ async function submitOut() {
     }
   }
   const newStock=item.stock-qty;
+  const isSample = !!(document.getElementById('out-sample')&&document.getElementById('out-sample').checked);
   const btn=document.getElementById('btn-submit-out');
   btn.disabled=true;
   await withSync(async()=>{
     await window._db_updateItem(item.code, { stock: newStock });
-    const histRef = await window._db_addHistoryRef({ date, type:'out', itemName, qty, partner:dest, afterStock:newStock, note, price, amount, billMonth, orderDate, currency, seller, manager, receiver, createdBy:getCurrentUserLabel() });
-    await window._db_addFinance({ date, type:'매출', itemName, qty, price, amount, partner:dest, paid, note, historyId: histRef?.id||'', createdBy:getCurrentUserLabel() });
-    if(paid==='unpaid' && amount>0) {
-      await window._db_addReceivable({ date, type:'미수금', partner:dest, itemName, amount, status:'미결', dueDate:'' });
+    const histRef = await window._db_addHistoryRef({ date, type:'out', itemName, qty, partner:dest, afterStock:newStock, note, price, amount, billMonth, orderDate, currency, seller, manager, receiver, priceManual:!!(priceEl2&&priceEl2._userEdited), isSample, createdBy:getCurrentUserLabel() });
+    if(!isSample) {
+      await window._db_addFinance({ date, type:'매출', itemName, qty, price, amount, partner:dest, paid, note, historyId: histRef?.id||'', createdBy:getCurrentUserLabel() });
+      if(paid==='unpaid' && amount>0) {
+        await window._db_addReceivable({ date, type:'미수금', partner:dest, itemName, amount, status:'미결', dueDate:'' });
+      }
     }
   });
   btn.disabled=false;
   const warn=newStock<item.safe?' ⚠ 안전재고 하회':'';
-  showToast(`✓ 출고 완료: ${itemName} −${qty}${item.unit} / ${won(amount)}${warn}`);
+  showToast(`✓ 출고 완료${isSample?' (샘플)':''}: ${itemName} −${qty}${item.unit} / ${won(amount)}${warn}`);
   // 출고 등록 완료 후 명세서 자동 출력
   printStatement({
     date, itemName, qty, unit: item.unit,
@@ -5685,7 +5769,16 @@ async function previewFixHistoryPartners() {
 function textMatch(q, fields) {
   const low = fields.map(v => String(v==null?'':v).toLowerCase());
   const nrm = fields.map(v => _pmNorm(v));
-  return String(q||'').toLowerCase().split(/\s+/).filter(Boolean)
+  const raw = String(q||'').toLowerCase();
+  /* OR 조건: "OR" 또는 "or"로 구분 */
+  const orParts = raw.split(/\bor\b/i).map(s => s.trim()).filter(Boolean);
+  if (orParts.length > 1) {
+    return orParts.some(part => {
+      const words = part.split(/\s+/).filter(Boolean);
+      return words.every(w => low.some(v => v.includes(w)) || (_pmNorm(w) && nrm.some(v => v.includes(_pmNorm(w)))));
+    });
+  }
+  return raw.split(/\s+/).filter(Boolean)
     .every(w => low.some(v => v.includes(w)) || (_pmNorm(w) && nrm.some(v => v.includes(_pmNorm(w)))));
 }
 /* 품목명으로 품목코드·Maker·품명까지 검색 대상에 포함 */
@@ -6588,6 +6681,24 @@ async function saveItem() {
   }
   await withSync(async()=>{ await window._db_addItem(obj); });
 
+  // ── LG P/No(코드) 변경 시 기존 문서 삭제 + 관련 이력 업데이트 ──
+  if(editCode && editCode !== code) {
+    await withSync(async()=>{
+      // 기존 품목 문서 삭제 (새 코드로 이미 생성됨)
+      await window._db_deleteItem(editCode);
+      // 입고단가 변동 이력의 itemCode 업데이트
+      const bphList = getBuyPriceHistory().filter(h => h.itemCode === editCode);
+      for(const h of bphList) {
+        await window._db_updateBuyPriceHistory(h._id, { itemCode: code });
+      }
+      // LG인정가 변동 이력의 itemCode 업데이트
+      const lphList = getLgPriceHistory().filter(h => h.itemCode === editCode);
+      for(const h of lphList) {
+        await window._db_updateLgPriceHistory(h._id, { itemCode: code });
+      }
+    });
+  }
+
   // ── 업체별 단가 함께 저장 (신규/수정 공통) ──
   const priceRows = getItemPriceRows();
   // 수정 모드: UI에서 삭제된 단가 행 Firestore에서도 제거
@@ -6641,12 +6752,25 @@ async function saveItem() {
       }
     });
     closeItemModal();
-    showToast(`✓ 품목 저장 완료 + 단가 ${savedPrices}건 ${editCode?'수정':'등록'}`);
+    // 적용일 기준 입출고 이력 단가 일괄 업데이트
+    const bfCount = await backfillPrices({itemName:obj.name});
+    showToast(`✓ 품목 저장 완료 + 단가 ${savedPrices}건 ${editCode?'수정':'등록'}${bfCount?` · 입출고 ${bfCount}건 단가 반영`:''}`);
     return;
   }
 
   closeItemModal();
-  showToast('✓ 품목 저장 완료');
+  // 품목 기본단가 변경 시 입출고 이력 단가 일괄 업데이트 (이전/새 적용일 중 더 이른 날짜부터)
+  if(editCode) {
+    const prevForBf = getItems().find(i=>i.code===editCode);
+    const newApplyDate = obj.buyPriceDate||obj.sellPriceDate||'';
+    const prevApplyDate = prevForBf ? (prevForBf.buyPriceDate||prevForBf.sellPriceDate||'') : '';
+    const bfDate = (prevApplyDate && prevApplyDate < newApplyDate) ? prevApplyDate : newApplyDate;
+    const bfCount = await backfillPrices({itemName:obj.name, applyDate:bfDate});
+    if(bfCount) showToast(`✓ 품목 저장 완료 · 입출고 ${bfCount}건 단가 반영`);
+    else showToast('✓ 품목 저장 완료');
+  } else {
+    showToast('✓ 품목 저장 완료');
+  }
 }
 
 /* ── 품목 추가 모달 내 단가 행 관리 ── */
@@ -7793,6 +7917,7 @@ function openPriceModal(editId) {
   document.getElementById('pm-endmonth').value='';
   document.getElementById('pm-edit-id').value='';
   document.getElementById('pm-old-price').value='';
+  document.getElementById('pm-old-applydate').value='';
   ['pm-item','pm-price','pm-reason'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('pm-currency').value='KRW';
   document.getElementById('pm-type').value='매출';
@@ -7807,6 +7932,7 @@ function openPriceModal(editId) {
       document.getElementById('price-modal-title').textContent='단가 수정';
       document.getElementById('pm-edit-id').value=editId;
       document.getElementById('pm-old-price').value=p.price;
+      document.getElementById('pm-old-applydate').value=p.applyDate||'';
       document.getElementById('pm-item').value=p.itemName;
       document.getElementById('pm-partner').value=p.partner;
       document.getElementById('pm-type').value=p.type;
@@ -7877,7 +8003,11 @@ async function savePrice() {
       }
     });
     closePriceModal();
-    showToast('✓ 단가 수정 완료');
+    // 적용일 기준 입출고 이력 단가 일괄 업데이트 (이전/새 적용일 중 더 이른 날짜부터)
+    const oldApplyDate = document.getElementById('pm-old-applydate').value||'';
+    const bfStartDate = (oldApplyDate && oldApplyDate < applyDate) ? oldApplyDate : applyDate;
+    const bfCount1 = await backfillPrices({itemName, partner, applyDate: bfStartDate});
+    showToast(`✓ 단가 수정 완료${bfCount1?` · 입출고 ${bfCount1}건 단가 반영`:''}`);
   } else {
     // ─── 등록 모드: 다중 거래처 ───
     const tags = [...document.getElementById('pm-partner-tags').querySelectorAll('[data-name]')].map(el=>el.dataset.name);
@@ -7892,7 +8022,12 @@ async function savePrice() {
       }
     });
     closePriceModal();
-    showToast(`✓ ${saved}개 거래처 단가 등록 완료`);
+    // 적용일 기준 입출고 이력 단가 일괄 업데이트
+    let totalBf = 0;
+    for(const partner of tags) {
+      totalBf += await backfillPrices({itemName, partner, applyDate}) || 0;
+    }
+    showToast(`✓ ${saved}개 거래처 단가 등록 완료${totalBf?` · 입출고 ${totalBf}건 단가 반영`:''}`);
   }
 }
 
@@ -8235,7 +8370,7 @@ function renderOrders() {
 
   { const od=document.getElementById('orders-overdue'); if(od) od.innerHTML=overdueOrdersHtml(); }
   document.getElementById('orders-body').innerHTML=orders.length===0?
-    `<tr><td colspan="10"><div class="empty">발주 내역이 없습니다.</div></td></tr>`:
+    `<tr><td colspan="11"><div class="empty">발주 내역이 없습니다.</div></td></tr>`:
     orders.map(o=>{
       const overdue=o.dueDate&&o.dueDate<TODAY&&o.status!=='입고완료';
       return `<tr style="${overdue?'background:var(--red-bg);':''}">
@@ -8243,6 +8378,7 @@ function renderOrders() {
         <td class="mono" style="font-size:11px;color:var(--text2);white-space:nowrap">${lgCodeOf(o.itemName,o.code)}</td>
         <td style="font-weight:500">${o.itemName}</td>
         <td>${o.supplier||'—'}</td>
+        <td>${o.orderer||'—'}</td>
         <td style="font-weight:600">${(o.qty||0).toLocaleString()}</td>
         <td style="font-family:monospace;font-size:12px">${(o.price||0).toLocaleString()}</td>
         <td style="font-weight:600">${won(o.amount)}</td>
@@ -8293,7 +8429,7 @@ function openOrderModal(editId) {
   sel.value=''; document.getElementById('om-item-search').value=''; sel.onchange=null;
   document.getElementById('om-date').value=TODAY;
   document.getElementById('om-edit-id').value='';
-  ['om-supplier','om-qty','om-price','om-note','om-duedate'].forEach(id=>document.getElementById(id).value='');
+  ['om-supplier','om-qty','om-price','om-note','om-duedate','om-orderer'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('om-status').value='발주요청';
   document.getElementById('om-amount').textContent='—';
   document.getElementById('order-modal-title').textContent='발주 등록';
@@ -8312,6 +8448,7 @@ function openOrderModal(editId) {
       document.getElementById('om-status').value=o.status||'발주요청';
       document.getElementById('om-note').value=o.note||'';
       document.getElementById('om-amount').textContent=won(o.amount);
+      document.getElementById('om-orderer').value=o.orderer||'';
     }
   } else {
     // 품목 선택 시 기본 단가 자동 적용
@@ -8323,6 +8460,8 @@ function openOrderModal(editId) {
   document.getElementById('om-email').value='';
   poFillEmail();
   document.getElementById('om-mytel').value=poMyTel();
+  /* 발주자: 수정 시 저장값, 신규 시 로그인 사용자 이름 */
+  if(!editId) document.getElementById('om-orderer').value=poMyName();
   document.getElementById('om-mytel-who').textContent='('+poMyName()+')';
   { const o=editId?getOrders().find(x=>x._id===editId):null;
     document.getElementById('om-pono-hint').textContent = o&&o.poNo ? '발주서번호 '+o.poNo : '발주서번호는 저장할 때 UNI+발주일-순번으로 자동 부여됩니다.'; }
@@ -8731,7 +8870,7 @@ function poReadForm(){
     .map(o=>poRowOf(o.itemName, o.qty||0, o.price||0, o.dueDate, o.note));
   return Object.assign({}, first, { rows:[first, ...others], supplier, cust:poFindCustomer(supplier),
     email:(document.getElementById('om-email').value||'').trim(), orderDate, editId, poNo:poNumber(orderDate, supplier, editId),
-    staff:poMyName(), staffTel:(document.getElementById('om-mytel').value||'').trim() });
+    staff:(document.getElementById('om-orderer').value||'').trim()||poMyName(), staffTel:(document.getElementById('om-mytel').value||'').trim() });
 }
 function poValidate(d){
   if(!d.itemName||!d.supplier||!d.qty){ showToast('⚠ 품목·공급업체·수량을 먼저 입력하세요.'); return false; }
@@ -9006,10 +9145,11 @@ async function saveOrder(fromPo){
   const dueDate=document.getElementById('om-duedate').value;
   const status=document.getElementById('om-status').value;
   const note=document.getElementById('om-note').value;
+  const orderer=(document.getElementById('om-orderer').value||'').trim();
   if(!itemName||!supplier||!qty){showToast('⚠ 품목·공급업체·수량은 필수입니다.');return false;}
   const editId=document.getElementById('om-edit-id').value;
   const poNo=poNumber(orderDate||TODAY, supplier, editId);       /* 발주서번호 자동 부여 */
-  const obj={itemName,supplier,qty,price,amount:qty*price,orderDate,dueDate,status,note,poNo};
+  const obj={itemName,supplier,qty,price,amount:qty*price,orderDate,dueDate,status,note,poNo,orderer};
   await withSync(async()=>{
     if(editId) { obj.updatedBy=getCurrentUserLabel(); await window._db_updateOrder(editId,obj); }
     else { obj.createdBy=getCurrentUserLabel(); await window._db_addOrder(obj); }
@@ -9099,29 +9239,94 @@ function dsCompute(item, days, opt){
   return {rows,minStock,minDate,firstLow,firstZero,totIn,totOut,endStock:stock,avg,info};
 }
 function dsItemLabel(i){ return (i.code?i.code+' — ':'')+i.name; }
-function dsFillItems(){
-  const sel=document.getElementById('ds-item'); if(!sel) return;
-  const q=(document.getElementById('ds-search').value||'').trim().toLowerCase();
-  const cur=sel.value;
-  const items=getItems().filter(i=>!q||textMatch(q,itemFields(i.name)))
-    .sort((a,b)=>(a.code||'').localeCompare(b.code||''));
-  sel.innerHTML='<option value="">전체 품목 요약</option>'+items.map(i=>`<option value="${escapeAttrDs(i.name)}">${escapeHtmlDs(dsItemLabel(i))}</option>`).join('');
-  if(items.some(i=>i.name===cur)) sel.value=cur;
-}
 function escapeHtmlDs(t){ return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function escapeAttrDs(t){ return escapeHtmlDs(t); }
-function dsFilterItems(){
-  dsFillItems();
+/* ── 일별 예상재고 콤보 (다른 콤보와 동일 스타일) ── */
+function dsComboOpen(){ dsComboFilter(document.getElementById('ds-item-search').value); }
+function dsComboFilter(q){
+  const dd=document.getElementById('ds-item-dropdown'); if(!dd) return;
+  const items=getItems();
+  const lq=(q||'').toLowerCase().trim();
+  const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const hl=(txt,q)=>q?txt.replace(new RegExp(esc(q),'gi'),m=>`<mark>${m}</mark>`):txt;
+  const filtered=lq?items.filter(i=>textMatch(lq,[i.code,i.name,i.maker,i.typeName]))
+    :items;
+  filtered.sort((a,b)=>(a.code||'').localeCompare(b.code||''));
+  let listHtml='<div class="inout-combo-option" onclick="dsComboSelectSummary()" style="font-weight:600;color:var(--blue)">📋 전체 품목 요약</div>';
+  if(filtered.length===0){
+    listHtml+='<div style="padding:8px 12px;color:var(--text3);font-size:12px;">검색 결과 없음</div>';
+  } else {
+    listHtml+=filtered.map(i=>{
+      const safeName=i.name.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+      return `<div class="inout-combo-option" onclick="dsComboSelect('${safeName}')">` +
+        `<span class="ico-code">${hl(i.code,lq)}</span>` +
+        `<span class="ico-sep">—</span>` +
+        `<span class="ico-name">${hl(i.name,lq)}</span>` +
+        `<span class="ico-stock">(현재고: ${i.stock.toLocaleString()}${i.unit})</span>` +
+        `</div>`;
+    }).join('');
+  }
+  dd.innerHTML=
+    `<div class="inout-combo-list">${listHtml}</div>`+
+    `<div class="inout-combo-grip" title="드래그해서 목록 크기 조절" onmousedown="event.preventDefault()" onpointerdown="inoutComboResizeStart(event,'ds','v')">`+
+      `<div class="inout-combo-grip-corner" onpointerdown="event.stopPropagation();inoutComboResizeStart(event,'ds','both')"></div>`+
+    `</div>`;
+  inoutComboApplySize(dd);
+  dd.classList.add('open');
+}
+function dsComboSelect(name){
   const sel=document.getElementById('ds-item');
-  const q=(document.getElementById('ds-search').value||'').trim();
-  if(q && sel.options.length===2) sel.selectedIndex=1;  /* 검색 결과가 1개면 바로 선택 */
+  const inp=document.getElementById('ds-item-search');
+  const item=getItem(name);
+  if(sel){ sel.innerHTML=`<option value="${escapeAttrDs(name)}">${escapeHtmlDs(name)}</option>`; sel.value=name; }
+  if(inp) inp.value=item?`${item.code} — ${item.name}`:name;
+  const dd=document.getElementById('ds-item-dropdown'); if(dd) dd.classList.remove('open');
   renderDailyStock();
 }
-function dsPick(name){
-  document.getElementById('ds-search').value='';
-  dsFillItems();
-  document.getElementById('ds-item').value=name;
+function dsComboSelectSummary(){
+  const sel=document.getElementById('ds-item');
+  const inp=document.getElementById('ds-item-search');
+  if(sel){ sel.innerHTML='<option value="">전체 품목 요약</option>'; sel.value=''; }
+  if(inp) inp.value='';
+  const dd=document.getElementById('ds-item-dropdown'); if(dd) dd.classList.remove('open');
   renderDailyStock();
+}
+function dsComboKey(evt){
+  const dd=document.getElementById('ds-item-dropdown'); if(!dd) return;
+  if(!dd.classList.contains('open')){ dsComboOpen(); return; }
+  const opts=Array.from(dd.querySelectorAll('.inout-combo-option'));
+  if(!opts.length) return;
+  const cur=dd.querySelector('.inout-combo-option.active');
+  const idx=opts.indexOf(cur);
+  if(evt.key==='ArrowDown'){
+    evt.preventDefault();
+    const nxt=idx<opts.length-1?opts[idx+1]:opts[0];
+    opts.forEach(o=>o.classList.remove('active')); nxt.classList.add('active'); nxt.scrollIntoView({block:'nearest'});
+  } else if(evt.key==='ArrowUp'){
+    evt.preventDefault();
+    const nxt=idx>0?opts[idx-1]:opts[opts.length-1];
+    opts.forEach(o=>o.classList.remove('active')); nxt.classList.add('active'); nxt.scrollIntoView({block:'nearest'});
+  } else if(evt.key==='Enter'){
+    evt.preventDefault();
+    if(cur) cur.click();
+    else if(opts.length>0) opts[0].click();
+  } else if(evt.key==='Escape'){
+    dd.classList.remove('open');
+  }
+}
+/* 검색 입력 중 요약 테이블도 실시간 갱신 (디바운스) */
+let _dsSumTimer=null;
+function dsSummaryRefresh(){
+  clearTimeout(_dsSumTimer);
+  _dsSumTimer=setTimeout(()=>{
+    const sel=document.getElementById('ds-item');
+    if(!sel||!sel.value) renderDailyStock();  /* 요약 모드일 때만 갱신 */
+  },300);
+}
+function dsFillItems(){ /* 호환용 — 콤보 모드에서는 사용 안 함 */ }
+function dsFilterItems(){ dsComboFilter(document.getElementById('ds-item-search').value); renderDailyStock(); }
+function dsPick(name){
+  dsComboSelect(name);
   window.scrollTo({top:0,behavior:'smooth'});
 }
 function dsMd(d){ const [,m,dd]=d.split('-'); return (+m)+'/'+(+dd); }
@@ -9129,7 +9334,7 @@ const DS_DOW=['일','월','화','수','목','금','토'];
 function renderDailyStock(){
   const body=document.getElementById('ds-body'); if(!body) return;
   const sel=document.getElementById('ds-item');
-  if(sel && sel.options.length===0) dsFillItems();
+  /* 콤보 모드: sel이 비어 있으면 요약 모드 */
   const DS_NO_LT_DAYS=60;   /* 리드타임 미설정 품목 기본 기간 */
   const daysSel=document.getElementById('ds-days');
   const name0=sel?sel.value:'';
@@ -9145,7 +9350,7 @@ function renderDailyStock(){
 
   /* ── 전체 품목 요약: 리드타임 안에 재고 0 도달 + 발주점 판정을 한 표로 ── */
   if(!name){
-    const q=(document.getElementById('ds-search').value||'').trim().toLowerCase();
+    const q=(document.getElementById('ds-item-search').value||'').trim().toLowerCase();
     const dowOf=d=>DS_DOW[new Date(d+'T00:00').getDay()];
     const all=getItems().filter(i=>!q||textMatch(q,itemFields(i.name))).map(i=>{
       const lt=parseInt(i.leadtime)||0;
@@ -9158,7 +9363,8 @@ function renderDailyStock(){
       const rank=a&&a.urgent?0:a&&a.needOrder?1:a&&a.gap?2:3;
       return {i,lt,span,r,a,zero,flag,rank};
     });
-    const list=all.filter(x=>x.zero||x.flag)
+    /* 검색어 있으면 전체 표시, 없으면 발주필요/재고0 품목만 */
+    const list=(q?all:all.filter(x=>x.zero||x.flag))
       .sort((x,y)=>(x.rank-y.rank)||((x.r.firstZero||'9999').localeCompare(y.r.firstZero||'9999'))||(x.r.minStock-y.r.minStock));
     const zeroCnt=list.filter(x=>x.zero).length;
     const urgentCnt=list.filter(x=>x.rank===0).length, needCnt=list.filter(x=>x.rank===1).length;
@@ -9189,7 +9395,7 @@ function renderDailyStock(){
           <td class="ds-stock">${zero&&r.minStock<0?fmt(-r.minStock):'—'}</td>
           <td>${a?`<span title="리드타임 소요 ${fmt(a.ltDemand)} + 안전재고 ${fmt(a.safety)}${a.safeAuto?' (미등록 → 소요량의 30%)':''}">${fmt(a.rop)}</span>`:'—'}</td>
           <td style="color:var(--red);font-weight:700">${a&&a.recQty?fmt(a.recQty)+(i.unit||''):'—'}</td>
-          <td>${a&&a.needOrder?`<button class="btn btn-primary btn-sm" data-n="${escapeAttrDs(i.name)}" onclick="event.stopPropagation();goOrderRegister(this.dataset.n,${a.recQty||0})">발주 등록</button>`:''}</td></tr>`).join(''):`<tr><td colspan="12"><div class="empty">발주가 필요한 품목이 없습니다 ✓</div></td></tr>`}
+          <td>${a&&a.needOrder?`<button class="btn btn-primary btn-sm" data-n="${escapeAttrDs(i.name)}" onclick="event.stopPropagation();goOrderRegister(this.dataset.n,${a.recQty||0})">발주 등록</button>`:''}</td></tr>`).join(''):`<tr><td colspan="12"><div class="empty">${q?'검색 결과가 없습니다':'발주가 필요한 품목이 없습니다 ✓'}</div></td></tr>`}
         </tbody></table></div>
       </div>`;
     return;
