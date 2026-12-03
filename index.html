@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>입출고 관리 시스템 v5 — 발주·예상물량</title>
+<title>[변경ERP] 입출고 관리 시스템 v5 — 발주·예상물량</title>
 
 <!-- Firebase SDK -->
 <script type="module">
@@ -89,7 +89,7 @@
     const permBtn = document.getElementById('finance-perm-btn-wrap');
     if(permBtn) permBtn.style.display = isSuperAdmin ? 'block' : 'none';
     // 발주·예상 섹션: 로그인한 모든 사용자에게 공개
-    ['nav-section-orders','nav-orders','nav-forecast','nav-dailystock','nav-stockalert'].forEach(id => {
+    ['nav-section-orders','nav-orders','nav-forecast','nav-dailystock','nav-stockalert','nav-salesorders','nav-timeline','nav-mrp'].forEach(id => {
       const el = document.getElementById(id);
       if(el) el.style.display = '';
     });
@@ -275,6 +275,13 @@
       if(window._onDataUpdate) window._onDataUpdate('forecast');
     });
 
+    // [변경ERP] 판매주문 (재고 예약 연동)
+    const soq = query(collection(db, "salesOrders"), orderBy("createdAt", "desc"));
+    onSnapshot(soq, snap => {
+      window._salesOrders = snap.docs.map(d => ({ _id: d.id, ...d.data() }));
+      if(window._onDataUpdate) window._onDataUpdate('salesOrders');
+    }, err => { console.warn('[salesOrders] 읽기 실패 — Firestore 보안 규칙에 salesOrders 컬렉션 권한이 필요합니다.', err); window._salesOrdersError = err?.message||String(err); window._salesOrders = []; if(window._onDataUpdate) window._onDataUpdate('salesOrders'); });
+
     // 파일 보관함 (메타데이터)
     const fileq = query(collection(db, "files"), orderBy("createdAt", "desc"));
     onSnapshot(fileq, snap => {
@@ -439,6 +446,31 @@
   };
   window._db_deleteForecast = async (id) => {
     await deleteDoc(doc(db, "forecast", id));
+  };
+  // [변경ERP] 판매주문
+  window._db_addSalesOrder = async (obj) => {
+    return await addDoc(collection(db, "salesOrders"), { ...obj, createdAt: serverTimestamp() });
+  };
+  window._db_updateSalesOrder = async (id, obj) => {
+    await setDoc(doc(db, "salesOrders", id), { ...obj, updatedAt: serverTimestamp() }, { merge: true });
+  };
+  window._db_deleteSalesOrder = async (id) => {
+    await deleteDoc(doc(db, "salesOrders", id));
+  };
+  // [변경ERP] 발주 생성 (createdAt 포함 — 발주 목록은 createdAt 순으로 읽으므로 꼭 필요)
+  window._db_addOrderRef = async (obj) => {
+    return await addDoc(collection(db, "orders"), { ...obj, createdAt: serverTimestamp() });
+  };
+  // [변경ERP] 자동 발주: 같은 품목·같은 날 한 번만 만들기 (여러 PC가 동시에 켜져 있어도 중복 없음)
+  window._db_createAutoOrderOnce = async (id, obj) => {
+    const oRef = doc(db, "orders", id), logRef = doc(db, "settings", "autoPoLog");
+    return runTransaction(db, async tx => {
+      const o = await tx.get(oRef), lg = await tx.get(logRef);
+      if (o.exists() || (lg.exists() && lg.data()[id])) return false;
+      tx.set(oRef, { ...obj, createdAt: serverTimestamp() });
+      tx.set(logRef, { [id]: new Date().toISOString() }, { merge: true });
+      return true;
+    });
   };
   // 파일 보관함
   window._db_addFileMeta = async (obj) => {
@@ -768,6 +800,39 @@ textarea.form-control{min-height:64px;resize:vertical;}
   .ico-sep  { text-align:center; color:var(--text3); }
   .ico-name { overflow:hidden; text-overflow:ellipsis; padding-right:8px; }
   .ico-stock{ color:var(--text3); font-size:11px; white-space:nowrap; }
+
+/* ===== [변경ERP] MRP · 판매주문 · 타임라인 ===== */
+.metric-value.blue{color:var(--blue);}
+.mrp-hide{display:none;}
+.so-table td,.so-table th{white-space:nowrap;}
+.mrp-set-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 16px;align-items:end;}
+.mrp-set-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text2);font-weight:600;}
+.mrp-set-grid label .mrp-unit{font-weight:400;color:var(--text3);}
+.mrp-set-grid label.mrp-chk{flex-direction:row;align-items:center;gap:6px;font-weight:400;color:var(--text);cursor:pointer;}
+.mrp-table td,.mrp-table th{white-space:nowrap;font-variant-numeric:tabular-nums;}
+.mrp-table td.num,.mrp-table th.num{text-align:right;}
+.mrp-table input.mrp-in{width:96px;padding:4px 6px;font-size:12px;border:1px solid var(--border2);border-radius:6px;text-align:right;font-family:inherit;}
+.mrp-table input.mrp-sup{width:130px;text-align:left;}
+.mrp-table tr.mrp-urgent td{background:var(--red-bg);}
+.mrp-why{font-size:11px;color:var(--text2);white-space:normal;line-height:1.6;padding:8px 12px !important;background:var(--surface2);}
+.tl-wrap{overflow:auto;width:0;min-width:100%;max-height:calc(100vh - 290px);border:1px solid var(--border);border-radius:var(--rl);background:var(--surface);}
+.tl-table{border-collapse:separate;border-spacing:0;font-size:11px;font-variant-numeric:tabular-nums;}
+.tl-table th,.tl-table td{padding:5px 7px;border-bottom:1px solid var(--border);white-space:nowrap;text-align:right;}
+.tl-table thead th{position:sticky;top:0;background:var(--surface2);z-index:2;font-weight:600;color:var(--text2);}
+.tl-table .tl-fix{position:sticky;background:var(--surface);z-index:1;text-align:left;}
+.tl-table thead .tl-fix{z-index:3;background:var(--surface2);}
+.tl-table .tl-c0{left:0;min-width:92px;} .tl-table .tl-c1{left:92px;min-width:170px;max-width:220px;overflow:hidden;text-overflow:ellipsis;border-right:1px solid var(--border2);}
+.tl-table tbody tr{cursor:pointer;} .tl-table tbody tr:hover td{filter:brightness(.96);}
+.tl-table td.tl-low{background:#FCEBC7;color:#7A4B00;font-weight:600;}
+.tl-table td.tl-neg{background:#F7C1C1;color:#8A1C1C;font-weight:700;}
+.tl-table td.tl-ok{color:var(--text2);}
+.tl-table th.tl-wkend{color:var(--red);}
+.tl-table td .tl-ev{display:block;font-size:9px;font-weight:400;line-height:1.1;}
+.tl-legend{display:flex;gap:14px;align-items:center;font-size:11px;color:var(--text2);margin:0 0 8px;flex-wrap:wrap;}
+.tl-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-2px;}
+#mrp-notice{position:fixed;right:18px;bottom:18px;z-index:400;width:360px;max-width:92vw;background:var(--surface);border:1px solid #F09595;border-left:5px solid var(--red);border-radius:var(--rl);box-shadow:0 10px 32px rgba(0,0,0,.2);padding:14px 16px;font-size:12px;}
+#mrp-notice .mn-title{font-weight:700;font-size:13px;margin-bottom:6px;color:var(--red);}
+#mrp-notice .mn-list{max-height:180px;overflow:auto;margin:6px 0 10px;line-height:1.7;}
 </style>
 <style>
 .multi-panel{margin:12px 0 16px;border:1px solid var(--border2);border-radius:10px;overflow:hidden}
@@ -818,7 +883,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
 <div id="login-screen">
   <div class="login-card">
     <div class="login-logo">📦</div>
-    <div class="login-title">입출고 관리 시스템</div>
+    <div class="login-title">입출고 관리 시스템<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:#e8590c;color:#fff;font-size:11px;font-weight:700;vertical-align:middle;">변경ERP</span></div>
     <div class="login-sub">팀원만 접근 가능합니다. 계정으로 로그인하세요.</div>
     <label class="login-label">이메일</label>
     <input class="login-input" type="email" id="login-email" placeholder="example@company.com" autocomplete="email">
@@ -883,7 +948,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
   <!-- Sidebar -->
   <aside class="sidebar">
     <div class="logo">
-      <div class="logo-title">📦 입출고 관리</div>
+      <div class="logo-title">📦 입출고 관리<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:#e8590c;color:#fff;font-size:11px;font-weight:700;vertical-align:middle;">변경ERP</span></div>
       <div class="logo-sub" id="today-date-side"></div>
     </div>
     <nav class="nav">
@@ -915,6 +980,9 @@ textarea.form-control{min-height:64px;resize:vertical;}
       <div class="nav-item" onclick="showTab('orders')" id="nav-orders" style="display:none"><span class="icon">📋</span> 발주 관리</div>
       <div class="nav-item" onclick="showTab('forecast')" id="nav-forecast" style="display:none"><span class="icon">📅</span> 예상 출고 물량</div>
       <div class="nav-item" onclick="showTab('dailystock')" id="nav-dailystock" style="display:none"><span class="icon">📈</span> 일별 예상재고</div>
+      <div class="nav-item" onclick="showTab('salesorders')" id="nav-salesorders" style="display:none"><span class="icon">🧾</span> 판매주문·재고예약</div>
+      <div class="nav-item" onclick="showTab('timeline')" id="nav-timeline" style="display:none"><span class="icon">🗓</span> 예상재고 타임라인</div>
+      <div class="nav-item" onclick="showTab('mrp')" id="nav-mrp" style="display:none"><span class="icon">🧮</span> MRP 발주 제안</div>
       <div class="nav-item" onclick="showTab('stockalert')" id="nav-stockalert" style="display:none"><span class="icon">🔔</span> 재고 부족 알림 <span id="alert-badge" class="nav-badge" style="display:none">0</span></div>
       <div class="nav-section">파일 보관함</div>
       <div class="nav-item" onclick="showTab('filevault')" id="nav-filevault"><span class="icon">📁</span> 파일 보관함</div>
@@ -1012,6 +1080,12 @@ textarea.form-control{min-height:64px;resize:vertical;}
               <div class="form-group"><label class="form-label">입고일자 *</label><input class="form-control" type="date" id="in-date"></div>
               <div class="form-group"><label class="form-label">공급업체</label><input class="form-control" type="text" id="in-supplier" placeholder="공급업체명"></div>
             </div>
+            <!-- [변경ERP] 발주 연결: 이 입고를 어떤 발주의 입고로 처리할지 (잔량 자동 차감) -->
+            <div id="in-po-wrap" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--blue-bg);border:1px solid var(--border2);border-radius:var(--r);padding:8px 12px;margin-bottom:12px;font-size:12px;display:none;">
+              <span style="font-weight:600;color:var(--blue)">📋 발주 연결</span>
+              <select class="form-control" id="in-po" style="flex:1;min-width:260px;max-width:560px;" onchange="mrpOnInPoChange()"></select>
+              <span id="in-po-hint" style="color:var(--text2)"></span>
+            </div>
             <!-- 2행: 입고단가 | 입고금액 | 비고 -->
             <div class="inout-row2">
               <div class="form-group"><label class="form-label">입고 단가 <span id="in-currency-label" style="color:var(--text3);font-weight:400;">(₩)</span></label>
@@ -1076,6 +1150,12 @@ textarea.form-control{min-height:64px;resize:vertical;}
               </div>
               <div class="form-group"><label class="form-label">Maker</label><div class="form-control" id="out-maker" style="background:var(--surface2);color:var(--text3);">—</div></div>
               <div class="form-group"><label class="form-label" title="거래명세서에 표시용 · 비워두면 출고일자 기준 자동 계산">적용마감월 <span style="font-size:10px;color:var(--text3);font-weight:400;">비우면 자동</span></label><input class="form-control" type="month" id="out-billmonth"></div>
+            </div>
+            <!-- [변경ERP] 판매주문 연결: 출고하면 주문 잔량·재고 예약이 자동으로 줄어듦 -->
+            <div id="out-so-wrap" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--blue-bg);border:1px solid var(--border2);border-radius:var(--r);padding:8px 12px;margin-bottom:12px;font-size:12px;display:none;">
+              <span style="font-weight:600;color:var(--blue)">🧾 판매주문 연결</span>
+              <select class="form-control" id="out-so" style="flex:1;min-width:260px;max-width:560px;" onchange="mrpOnOutSoChange()"></select>
+              <span id="out-so-hint" style="color:var(--text2)"></span>
             </div>
             <div id="out-last-hint" style="display:none;border-radius:var(--r);padding:8px 12px;font-size:12px;line-height:1.6;margin-bottom:10px;"></div>
             <div class="inout-row4">
@@ -1404,14 +1484,16 @@ textarea.form-control{min-height:64px;resize:vertical;}
               <option value="발주요청">발주 요청</option>
               <option value="발주확정">발주 확정</option>
               <option value="입고대기">입고 대기</option>
+              <option value="부분입고">부분 입고</option>
               <option value="입고완료">입고 완료</option>
+              <option value="__open">미입고 잔량 있음</option>
             </select>
           </div>
           <button class="btn btn-primary" onclick="openOrderModal()">＋ 발주 등록</button>
         </div>
         <div id="orders-overdue"></div>
         <div class="card card-table">
-          <table><thead><tr><th>발주일</th><th>LG 코드</th><th>품목명</th><th>공급업체</th><th>발주자</th><th>발주 수량</th><th>단가</th><th>금액</th><th>납기일</th><th>단계</th><th>관리</th></tr></thead>
+          <table><thead><tr><th>발주일</th><th>LG 코드</th><th>품목명</th><th>공급업체</th><th>발주자</th><th>발주 수량</th><th>입고 / 잔량</th><th>단가</th><th>금액</th><th>납기일</th><th>단계</th><th>관리</th></tr></thead>
           <tbody id="orders-body"></tbody></table>
         </div>
       </div>
@@ -1453,12 +1535,111 @@ textarea.form-control{min-height:64px;resize:vertical;}
         <div id="ds-body"></div>
       </div>
 
+      <!-- ===== [변경ERP] 판매주문·재고예약 ===== -->
+      <div class="tab-content" id="tab-salesorders">
+        <div id="so-error"></div>
+        <div class="metrics" style="grid-template-columns:repeat(4,1fr);">
+          <div class="metric-card"><div class="metric-label">진행 중 주문</div><div class="metric-value blue" id="so-m-open">0</div><div class="metric-sub" id="so-m-open-s">미출고 잔량 있는 주문</div></div>
+          <div class="metric-card"><div class="metric-label">예약된 재고</div><div class="metric-value green" id="so-m-res">0</div><div class="metric-sub">납기 순으로 현재고에서 확보</div></div>
+          <div class="metric-card"><div class="metric-label">재고 부족 주문</div><div class="metric-value red" id="so-m-short">0</div><div class="metric-sub" id="so-m-short-s">예약 못 한 수량 있음</div></div>
+          <div class="metric-card"><div class="metric-label">7일 안 납기</div><div class="metric-value amber" id="so-m-week">0</div><div class="metric-sub">납기 지난 주문 포함</div></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:12px;flex-wrap:wrap;">
+          <div class="searchbar" style="margin-bottom:0;flex:1;min-width:320px;">
+            <input class="form-control" type="text" placeholder="주문번호·고객·품목·코드 검색..." id="so-search" oninput="renderSalesOrders()">
+            <select class="form-control" id="so-status" onchange="renderSalesOrders()" style="width:150px;">
+              <option value="__open">진행 중 (미출고)</option>
+              <option value="">전체</option>
+              <option value="접수">접수</option>
+              <option value="부분출고">부분 출고</option>
+              <option value="출고완료">출고 완료</option>
+              <option value="취소">취소</option>
+              <option value="__short">재고 부족만</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" onclick="openSoModal()">＋ 판매주문 등록</button>
+        </div>
+        <div class="card" style="margin-bottom:14px;"><div class="card-body" style="font-size:12px;color:var(--text2);line-height:1.7;">
+          <strong>재고 예약 규칙</strong> — '예약' 표시된 주문은 <strong>납기일이 빠른 순서</strong>로 현재고에서 수량을 확보합니다. 확보한 만큼은 다른 출고에 쓰지 않도록 출고 등록 때 경고하고, 재고 현황에 <strong>가용재고(현재고 − 예약)</strong>로 표시합니다.
+          확보 못 한 수량은 '부족'으로 표시되며, MRP 발주 제안과 일별 예상재고에 납기일 출고로 반영됩니다. 출고 등록에서 주문을 연결하면 출고 수량만큼 주문 잔량과 예약이 자동으로 줄어듭니다.
+        </div></div>
+        <div class="card card-table"><div style="overflow-x:auto;width:0;min-width:100%">
+          <table class="so-table"><thead><tr><th>주문일 / 번호</th><th>고객</th><th>LG 코드</th><th>품목</th><th>주문</th><th>출고</th><th>잔량</th><th>예약</th><th>부족</th><th>납기</th><th>상태</th><th>관리</th></tr></thead>
+          <tbody id="so-body"></tbody></table>
+        </div></div>
+      </div>
+
+      <!-- ===== [변경ERP] 예상재고 타임라인 ===== -->
+      <div class="tab-content" id="tab-timeline">
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-body" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+            <input class="form-control" type="text" id="tl-search" placeholder="품목명·코드·Maker 검색..." oninput="renderTimeline()" style="flex:1;min-width:220px;">
+            <select class="form-control" id="tl-unit" onchange="renderTimeline()" style="width:150px;">
+              <option value="d14">일 단위 · 14일</option>
+              <option value="d30" selected>일 단위 · 30일</option>
+              <option value="d60">일 단위 · 60일</option>
+              <option value="w8">주 단위 · 8주</option>
+              <option value="w13">주 단위 · 13주</option>
+              <option value="w26">주 단위 · 26주</option>
+            </select>
+            <label class="ds-chk"><input type="checkbox" id="tl-short" checked onchange="renderTimeline()"> 부족 예상 품목만</label>
+            <label class="ds-chk"><input type="checkbox" id="tl-fc" checked onchange="renderTimeline()"> 예상출고</label>
+            <label class="ds-chk"><input type="checkbox" id="tl-so" checked onchange="renderTimeline()"> 판매주문</label>
+            <label class="ds-chk"><input type="checkbox" id="tl-po" checked onchange="renderTimeline()"> 발주 입고예정(잔량)</label>
+            <label class="ds-chk"><input type="checkbox" id="tl-avg" onchange="renderTimeline()"> 일평균 출고 차감</label>
+          </div>
+        </div>
+        <div id="tl-body"></div>
+      </div>
+
+      <!-- ===== [변경ERP] MRP 발주 제안 ===== -->
+      <div class="tab-content" id="tab-mrp">
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-header" style="cursor:pointer" onclick="document.getElementById('mrp-settings-body').classList.toggle('mrp-hide')">
+            <div class="card-title">⚙ MRP · 자동 알림/발주 설정 <span style="font-size:11px;font-weight:400;color:var(--text3)">(팀 전체 공통 · 누르면 접기/펼치기)</span></div>
+            <div id="mrp-settings-summary" style="font-size:11px;color:var(--text2)"></div>
+          </div>
+          <div class="card-body" id="mrp-settings-body">
+            <div class="mrp-set-grid">
+              <label>계획 기간 <span class="mrp-unit">일</span><input class="form-control" type="number" id="mrp-horizon" min="7" max="365"></label>
+              <label>1회 발주로 버틸 기간 <span class="mrp-unit">일</span><input class="form-control" type="number" id="mrp-cover" min="0" max="365"></label>
+              <label>발주 단위 (올림) <span class="mrp-unit">개</span><input class="form-control" type="number" id="mrp-lot" min="1"></label>
+              <label class="mrp-chk"><input type="checkbox" id="mrp-useBoxLot"> <span>품목에 장입수량이 있으면 그 단위로 올림</span></label>
+              <label class="mrp-chk"><input type="checkbox" id="mrp-useFc"> <span>예상 출고 반영</span></label>
+              <label class="mrp-chk"><input type="checkbox" id="mrp-useSo"> <span>판매주문 반영</span></label>
+              <label class="mrp-chk"><input type="checkbox" id="mrp-useAvg"> <span>예상출고 없는 날 일평균 출고 차감 (최근 90일)</span></label>
+            </div>
+            <div class="mrp-set-grid" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border2)">
+              <label class="mrp-chk"><input type="checkbox" id="mrp-autoNotify"> <span>🔔 안전재고 미달 시 자동 알림 (화면 알림 + 브라우저 알림)</span></label>
+              <label class="mrp-chk"><input type="checkbox" id="mrp-autoOrder"> <span>🤖 안전재고 미달 + 진행 발주로도 못 채우면 <strong>발주요청 자동 생성</strong> (품목당 하루 1번)</span></label>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+              <button class="btn btn-secondary" onclick="mrpFillSettingsForm(MRP_DEFAULTS)">기본값</button>
+              <button class="btn btn-primary" onclick="mrpSaveSettings()">설정 저장</button>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;flex-wrap:wrap;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="runMrp()">▶ MRP 실행</button>
+            <span id="mrp-last" style="font-size:12px;color:var(--text2)"></span>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input class="form-control" type="text" id="mrp-search" placeholder="품목·코드·공급업체 검색" oninput="renderMrp()" style="width:220px;">
+            <button class="btn btn-secondary" onclick="exportMrpExcel()">⬇ 엑셀</button>
+            <button class="btn btn-primary" id="mrp-create-btn" onclick="mrpCreateSelected()">선택 항목 발주요청 생성</button>
+          </div>
+        </div>
+        <div id="mrp-body"></div>
+      </div>
+
       <!-- 재고 부족 알림 (스마트) -->
       <div class="tab-content" id="tab-stockalert">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
           <div>
             <div style="font-size:15px;font-weight:600;">스마트 재고 부족 알림</div>
-            <div style="font-size:12px;color:var(--text2);margin-top:3px;">현재고 · 예상출고 · 발주현황을 종합해 단계별로 알립니다.</div>
+            <div style="font-size:12px;color:var(--text2);margin-top:3px;">현재고 · 예상출고 · 판매주문 · 발주잔량을 종합해 단계별로 알립니다.</div>
+            <div id="stockalert-auto-status" style="margin-top:6px;"></div>
           </div>
           <button class="btn btn-secondary" onclick="renderStockAlert()">↺ 새로고침</button>
         </div>
@@ -2244,6 +2425,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
       <label style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;cursor:pointer;"><input type="checkbox" id="reset-finance" checked> 재무 장부 (매출·매입)</label>
       <label style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;cursor:pointer;"><input type="checkbox" id="reset-orders" checked> 발주 내역</label>
       <label style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;cursor:pointer;"><input type="checkbox" id="reset-forecast" checked> 예상 출고 물량</label>
+      <label style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;cursor:pointer;"><input type="checkbox" id="reset-salesorders" checked> 판매주문 (변경ERP)</label>
       <label style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;cursor:pointer;"><input type="checkbox" id="reset-prices"> 단가 이력</label>
       <label style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;cursor:pointer;"><input type="checkbox" id="reset-receivable" checked> 미수금·미지급금</label>
       <label style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;cursor:pointer;"><input type="checkbox" id="reset-items"> 품목 (주의: 품목 전체 삭제)</label>
@@ -2266,6 +2448,60 @@ textarea.form-control{min-height:64px;resize:vertical;}
 </div>
 
 <!-- 발주 등록 모달 -->
+<!-- ===== [변경ERP] 판매주문 등록/수정 ===== -->
+<div class="modal-bg" id="so-modal">
+  <div class="modal" style="width:560px;">
+    <div class="modal-title" id="so-modal-title">판매주문 등록</div>
+    <input type="hidden" id="so-edit-id">
+    <div class="form-grid">
+      <div class="form-group"><label class="form-label">품목 *</label><div class="inout-combo-wrap"><input type="text" class="form-control" id="so-item-search" placeholder="코드·품목명·Maker 검색..." autocomplete="off" oninput="inoutComboFilter('so',this.value)" onfocus="inoutComboOpen('so')" onkeydown="inoutComboKey(event,'so')" onblur="setTimeout(()=>{const d=document.getElementById('so-item-dropdown');if(d)d.classList.remove('open');},150)"><div class="inout-combo-dropdown" id="so-item-dropdown"></div></div><select id="so-item" style="display:none" onchange="soOnItemChange()"></select></div>
+      <div class="form-group"><label class="form-label">고객(출고처) *</label><input class="form-control" type="text" id="so-customer" list="so-customer-list" placeholder="거래처명" autocomplete="off" onchange="soOnItemChange()"><datalist id="so-customer-list"></datalist></div>
+    </div>
+    <div class="form-grid form-grid-3">
+      <div class="form-group"><label class="form-label">주문 수량 *</label><input class="form-control" type="number" id="so-qty" min="1" placeholder="0" oninput="soCheckAvail()"></div>
+      <div class="form-group"><label class="form-label">판매 단가</label><input class="form-control" type="number" id="so-price" min="0" step="0.01" placeholder="거래처 단가 자동"></div>
+      <div class="form-group"><label class="form-label">고객 발주번호</label><input class="form-control" type="text" id="so-custpo" placeholder="(선택)"></div>
+    </div>
+    <div class="form-grid">
+      <div class="form-group"><label class="form-label">주문일 *</label><input class="form-control" type="date" id="so-orderdate"></div>
+      <div class="form-group"><label class="form-label">납기(출고 예정일) *</label><input class="form-control" type="date" id="so-duedate" onchange="soCheckAvail()"></div>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:10px;cursor:pointer;"><input type="checkbox" id="so-reserve" checked onchange="soCheckAvail()"> 재고 예약 (납기 순으로 현재고 확보)</label>
+    <div id="so-avail" style="font-size:12px;border-radius:var(--r);padding:8px 12px;background:var(--surface2);margin-bottom:10px;line-height:1.6;"></div>
+    <div class="form-group"><label class="form-label">비고</label><input class="form-control" type="text" id="so-note" placeholder="메모 (선택)"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeSoModal()">취소</button>
+      <button class="btn btn-primary" onclick="saveSo()">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== [변경ERP] 발주 입고 처리 (부분입고) ===== -->
+<div class="modal-bg" id="rv-modal">
+  <div class="modal" style="width:480px;">
+    <div class="modal-title">발주 입고 처리</div>
+    <input type="hidden" id="rv-id">
+    <div id="rv-info" style="font-size:12px;background:var(--surface2);border-radius:var(--r);padding:10px 12px;margin-bottom:14px;line-height:1.7;"></div>
+    <div class="form-grid">
+      <div class="form-group"><label class="form-label">이번 입고 수량 *</label><input class="form-control" type="number" id="rv-qty" min="1" oninput="rvUpdate()"></div>
+      <div class="form-group"><label class="form-label">입고일자 *</label><input class="form-control" type="date" id="rv-date"></div>
+    </div>
+    <div class="form-grid">
+      <div class="form-group"><label class="form-label">입고 단가 (발주 단가)</label><input class="form-control" type="number" id="rv-price" min="0" step="0.01" oninput="rvUpdate()"></div>
+      <div class="form-group"><label class="form-label">입고 후 발주 잔량</label><div class="form-control" id="rv-after" style="background:var(--surface2);font-weight:600;"></div></div>
+    </div>
+    <div class="form-group"><label class="form-label">비고</label><input class="form-control" type="text" id="rv-note" placeholder="메모 (선택)"></div>
+    <div style="font-size:11px;color:var(--text3);margin-top:6px;">재고에 더해지고, 입고 이력·매입 장부에 기록됩니다. 잔량이 남으면 '부분입고'로 표시됩니다.</div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="document.getElementById('rv-modal').classList.remove('open')">취소</button>
+      <button class="btn btn-primary" id="rv-submit" onclick="submitReceive()">✓ 입고 처리</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== [변경ERP] 자동 알림 패널 ===== -->
+<div id="mrp-notice" style="display:none;"></div>
+
 <div class="modal-bg" id="order-modal">
   <div class="modal" style="width:540px;">
     <div class="modal-title" id="order-modal-title">발주 등록</div>
@@ -2288,6 +2524,8 @@ textarea.form-control{min-height:64px;resize:vertical;}
           <option value="발주요청">발주 요청</option>
           <option value="발주확정">발주 확정</option>
           <option value="입고대기">입고 대기</option>
+          <option value="부분입고">부분 입고</option>
+          <option value="입고완료">입고 완료</option>
         </select>
       </div>
     </div>
@@ -2588,7 +2826,11 @@ const PAGE_META = {
   lgpricehistory:['LG인정가 변동 이력','LG인정가 변경 이력을 확인하세요'],
   orders:['발주 관리','발주 요청부터 입고 완료까지 관리하세요'],
   forecast:['예상 출고 물량','날짜별 출고 예정 수량을 등록하세요'],
-  dailystock:['일별 예상재고','발주 입고예정·예상 출고로 날짜별 재고를 계산합니다'],
+  dailystock:['일별 예상재고','발주 입고예정·예상 출고·판매주문으로 날짜별 재고를 계산합니다'],
+  stockalert:['재고 부족 알림','안전재고 미달 품목을 단계별로 알리고, 설정하면 자동으로 발주요청을 만듭니다'],
+  salesorders:['판매주문·재고예약','고객 주문을 등록하면 현재고에서 납기 순으로 재고를 예약합니다'],
+  timeline:['예상재고 타임라인','전 품목의 앞으로 예상재고를 날짜·주 단위로 한눈에 봅니다'],
+  mrp:['MRP 발주 제안','수요(예상출고·판매주문)와 공급(재고·발주잔량)을 맞춰 언제 얼마나 발주할지 계산합니다'],
   customers:['거래처 관리','거래처 정보를 등록·관리하세요'],
   filevault:['파일 보관함','엑셀·PDF 등 파일을 업로드하고 다운로드하세요'],
   invoice:['Invoice / PL 생성','Commercial Invoice와 Packing List Excel을 생성합니다'],
@@ -2629,6 +2871,11 @@ window._onDataUpdate = function(type) {
   if(activeTab==='forecast') renderForecast();
   if(activeTab==='dailystock') renderDailyStock();
   if(activeTab==='stockalert') renderStockAlert();
+  if(activeTab==='salesorders') renderSalesOrders();
+  if(activeTab==='timeline') renderTimeline();
+  if(activeTab==='mrp') renderMrp();
+  if(activeTab==='in'||activeTab==='out') mrpRefreshLinkSelects();
+  mrpScheduleAutoCheck();
   if(activeTab==='filevault') renderFileVault();
   if(type==='files' && document.getElementById('item-modal')?.classList.contains('open')) itemDocRender();
   if(activeTab==='customers') renderCustomers();
@@ -2919,6 +3166,10 @@ function showTab(id) {
   if(id==='forecast') renderForecast();
   if(id==='dailystock') { dsFillItems(); renderDailyStock(); }
   if(id==='stockalert') renderStockAlert();
+  if(id==='salesorders') renderSalesOrders();
+  if(id==='timeline') renderTimeline();
+  if(id==='mrp') { mrpLoadSettings().then(()=>{ if(_mrpResult && _mrpDataVer!==_mrpRunVer) runMrp(); else renderMrp(); }); renderMrp(); }
+  if(id==='in'||id==='out') mrpRefreshLinkSelects();
   if(id==='filevault') renderFileVault();
   if(id==='customers') renderCustomers();
   if(id==='invoice') renderInvoiceTab();
@@ -2949,14 +3200,15 @@ function getProjectedStock(itemName) {
     f.itemName===itemName && f.forecastDate>=today && f.status!=='완료'
   );
   const totalExpected = futureFC.reduce((a,b)=>a+(b.qty||0),0);
-  return item.stock - totalExpected;
+  /* [변경ERP] 판매주문 미출고 잔량도 출고 예정으로 차감 */
+  const soDemand = getSalesOrders().filter(o=>o.itemName===itemName).reduce((a,o)=>a+soRemain(o),0);
+  return item.stock - totalExpected - soDemand;
 }
 
 /* ── 발주 진행 중 수량 (입고대기+발주확정) ── */
 function getPendingOrderQty(itemName) {
-  return getOrders().filter(o =>
-    o.itemName===itemName && ['발주요청','발주확정','입고대기'].includes(o.status)
-  ).reduce((a,b)=>a+(b.qty||0),0);
+  /* [변경ERP] 부분입고를 반영한 잔량 기준 */
+  return getOrders().filter(o => o.itemName===itemName).reduce((a,o)=>a+ordRemain(o),0);
 }
 
 /* ── 알림 배지 업데이트 ── */
@@ -3233,8 +3485,8 @@ function getLeadtimeAlert(item) {
   const safety   = (item.safe||0) > 0 ? item.safe : Math.round(ltDemand*0.3);
   const rop      = Math.ceil(ltDemand + safety);
 
-  const openOrders = getOrders().filter(o=>o.itemName===item.name && o.status!=='입고완료' && (o.qty||0)>0);
-  const pending  = openOrders.reduce((a,b)=>a+(b.qty||0),0);
+  const openOrders = getOrders().filter(o=>o.itemName===item.name && ordRemain(o)>0);
+  const pending  = openOrders.reduce((a,o)=>a+ordRemain(o),0);
   const stock    = item.stock||0;
   const position = stock + pending;                 /* 재고 + 미입고 발주 */
 
@@ -3286,7 +3538,7 @@ function leadtimeAlertBanner(i, a) {
 }
 /* 납기가 지났는데 입고완료가 아닌 발주 → 수정 요청 메시지 */
 function overdueOrderList(itemName) {
-  return getOrders().filter(o=>o.status!=='입고완료' && (o.qty||0)>0 && o.dueDate && o.dueDate<TODAY && (!itemName||o.itemName===itemName))
+  return getOrders().filter(o=>ordRemain(o)>0 && o.dueDate && o.dueDate<TODAY && (!itemName||o.itemName===itemName))
     .sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
 }
 async function markOrderReceived(id){
@@ -3303,16 +3555,17 @@ function overdueOrdersHtml(itemName) {
   const days = d => Math.round((new Date(TODAY+'T00:00')-new Date(d+'T00:00'))/864e5);
   return `<div class="alert-banner alert-danger" style="flex-direction:column;align-items:stretch;gap:6px;margin-bottom:10px;">
     <div style="font-weight:700;">📌 납기가 지난 발주 ${list.length}건 — 수정해 주세요</div>
-    <div style="font-size:12px;">이미 입고 등록을 했으면 <strong>[입고완료 표시]</strong>를 누르고, 아직 안 들어왔으면 <strong>[수정]에서 납기일을 새 날짜로</strong> 바꿔 주세요. 수정 전까지는 오늘 입고로 계산합니다.</div>
+    <div style="font-size:12px;">지금 들어왔으면 <strong>[입고 처리]</strong>(재고 반영), 이미 입고 등록을 했으면 <strong>[입고완료 표시]</strong>를 누르고, 아직 안 들어왔으면 <strong>[수정]에서 납기일을 새 날짜로</strong> 바꿔 주세요. 수정 전까지는 오늘 입고로 계산합니다.</div>
     <div style="display:flex;flex-direction:column;gap:4px;">${list.map(o=>`
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;background:rgba(255,255,255,.55);border-radius:6px;padding:5px 8px;">
         <span class="mono" style="font-size:11px;color:var(--text2)">${esc(lgCodeOf(o.itemName,o.code))}</span>
         <strong>${esc(o.itemName)}</strong>
-        <span>${(o.qty||0).toLocaleString()}</span>
+        <span>${(o.qty||0).toLocaleString()}${(o.receivedQty||0)>0?` <span style="color:var(--text3)">(잔량 ${ordRemain(o).toLocaleString()})</span>`:''}</span>
         <span>${esc(o.supplier||'')}</span>
         <span>납기 <strong>${o.dueDate}</strong> (${days(o.dueDate)}일 지남) · ${esc(o.status)}</span>
         <span style="margin-left:auto;display:flex;gap:4px;">
           <button class="btn btn-secondary btn-sm" onclick="openOrderModal('${o._id}')">수정</button>
+          <button class="btn btn-primary btn-sm" onclick="openReceiveModal('${o._id}')">입고 처리</button>
           <button class="btn btn-info btn-sm" onclick="markOrderReceived('${o._id}')">입고완료 표시</button>
         </span>
       </div>`).join('')}</div>
@@ -3386,7 +3639,7 @@ function renderInventory() {
         <td style="font-weight:500">${i.name}</td>
         <td style="color:var(--text3);font-size:12px">${i.typeName||'—'}</td>
         <td>${i.unit}</td>
-        <td style="font-weight:600">${i.stock.toLocaleString()} ${i.unit}</td>
+        <td style="font-weight:600">${i.stock.toLocaleString()} ${i.unit}${(()=>{ const r=getReservedQty(i.name); return r>0?`<div style="font-size:10px;font-weight:400;color:var(--text2);white-space:nowrap" title="판매주문에 예약된 수량을 뺀 가용재고">예약 ${r.toLocaleString()} · 가용 <strong style="color:${i.stock-r<(i.safe||0)?'var(--red)':'var(--green)'}">${(i.stock-r).toLocaleString()}</strong></div>`:''; })()}</td>
         <td style="color:var(--text2)">${i.safe.toLocaleString()} ${i.unit}</td>
         <td>${pctBar(i)}</td>
         <td>${ltCell}</td>
@@ -5417,13 +5670,14 @@ async function deleteHistory(id) {
       await withSync(async()=>{
         await window._db_deleteHistory(id);
         await window._db_updateItem(item.code, { stock: restoredStock });
+        await mrpUnlinkHistory(h);   /* [변경ERP] 연결된 발주·판매주문 수량 되돌리기 */
       });
       showToast(`✓ 삭제 완료 — 재고 ${item.stock.toLocaleString()} → ${restoredStock.toLocaleString()}${item.unit}`);
     } else {
       showToast('삭제를 취소했습니다.');
     }
   } else {
-    await withSync(async()=>{ await window._db_deleteHistory(id); });
+    await withSync(async()=>{ await window._db_deleteHistory(id); await mrpUnlinkHistory(h); });
     showToast('✓ 삭제 완료');
   }
 }
@@ -5549,6 +5803,7 @@ async function multiSave(type){
 
 /* ── 입고/출고 제출 ── */
 function clearForm(p) {
+  if(typeof mrpResetLinkSelect==='function') mrpResetLinkSelect(p);
   ['item','qty'].forEach(f=>{const el=document.getElementById(p+'-'+f);if(el)el.value='';});
   const searchEl=document.getElementById(p+'-item-search'); if(searchEl) searchEl.value='';;
   document.getElementById(p+'-date').value=TODAY;
@@ -5599,10 +5854,14 @@ async function submitIn() {
     const btn=document.getElementById('btn-submit-in');
     if(btn) btn.disabled=true;
     const isSample = !!(document.getElementById('in-sample')&&document.getElementById('in-sample').checked);
+    const linkPoId = (document.getElementById('in-po')||{}).value||'';   /* [변경ERP] 연결 발주 */
+    const linkPo = linkPoId ? getOrders().find(o=>o._id===linkPoId) : null;
+    if(linkPo && qty>ordRemain(linkPo) && !confirm(`연결한 발주의 잔량은 ${ordRemain(linkPo).toLocaleString()}${item.unit}입니다.\n입고 ${qty.toLocaleString()}${item.unit}로 초과 입고 처리할까요?\n(발주는 입고완료가 됩니다)`)){ if(btn) btn.disabled=false; return; }
     await withSync(async()=>{
       await window._db_updateItem(item.code, { stock: newStock });
       const inPriceEl = document.getElementById('in-price');
-      const histRef = await window._db_addHistoryRef({ date, type:'in', itemName, qty, partner:supplier, supplier, afterStock:newStock, note, price, amount, currency, boxW:inBoxW, boxD:inBoxD, boxH:inBoxH, boxWt:inBoxWt, priceManual:!!(inPriceEl&&inPriceEl._userEdited), isSample, createdBy:getCurrentUserLabel() });
+      const histRef = await window._db_addHistoryRef({ date, type:'in', itemName, qty, partner:supplier, supplier, afterStock:newStock, note, price, amount, currency, boxW:inBoxW, boxD:inBoxD, boxH:inBoxH, boxWt:inBoxWt, priceManual:!!(inPriceEl&&inPriceEl._userEdited), isSample, createdBy:getCurrentUserLabel(), ...(linkPo?{poId:linkPo._id, poNo:linkPo.poNo||''}:{}) });
+      if(linkPo) await mrpApplyReceipt(linkPo, qty, date, histRef?.id||'');
       if(!isSample) {
         await window._db_addFinance({ date, type:'매입', itemName, qty, price, amount, partner:supplier, paid, note, historyId: histRef?.id||'', createdBy:getCurrentUserLabel() });
         if(paid==='unpaid' && amount>0) {
@@ -5611,7 +5870,7 @@ async function submitIn() {
       }
     });
     if(btn) btn.disabled=false;
-    showToast(`✓ 입고 완료${isSample?' (샘플)':''}: ${itemName} +${qty}${item.unit} / ${won(amount)}`);
+    showToast(`✓ 입고 완료${isSample?' (샘플)':''}: ${itemName} +${qty}${item.unit} / ${won(amount)}${linkPo?' · 발주 잔량 '+Math.max(0,ordRemain(linkPo)-qty).toLocaleString():''}`);
     clearForm('in');
   } catch(e) {
     alert('⚠ 입고 등록 오류:\n' + (e?.message || String(e)));
@@ -5650,6 +5909,13 @@ async function submitOut() {
   }
   const item=getItem(itemName);
   if(!item){showToast('⚠ 품목을 찾을 수 없습니다.');return;}
+  /* [변경ERP] 판매주문 연결 + 다른 주문에 예약된 재고 침범 확인 */
+  const linkSoId=(document.getElementById('out-so')||{}).value||'';
+  const linkSo=linkSoId?getSalesOrders().find(o=>o._id===linkSoId):null;
+  if(linkSo && qty>soRemain(linkSo) && !confirm(`연결한 판매주문의 잔량은 ${soRemain(linkSo).toLocaleString()}${item.unit}입니다.\n${qty.toLocaleString()}${item.unit}를 출고하면 초과분은 주문과 무관한 출고로 봅니다. 계속할까요?`)) return;
+  { const freeQty=mrpFreeStockFor(itemName, linkSo?linkSo._id:''); const reservedOther=getReservedQty(itemName)-(linkSo?soReservedOf(linkSo):0);
+    const ownPart = linkSo ? Math.min(qty, soRemain(linkSo)) : 0;
+    if(reservedOther>0 && qty-ownPart>Math.max(0,freeQty) && !confirm(`다른 판매주문에 예약된 재고가 ${reservedOther.toLocaleString()}${item.unit} 있습니다.\n이 출고로 예약분 일부를 쓰게 됩니다 (예약 없이 쓸 수 있는 재고 ${Math.max(0,freeQty).toLocaleString()}${item.unit}).\n\n그래도 출고할까요?`)) return; }
   // 재고가 모자라도 출고 등록 허용 (한 번 확인 후 재고는 마이너스로 기록)
   if(qty>0 && item.stock<qty){
     if(!confirm(`재고가 부족합니다.\n\n현재고 ${item.stock.toLocaleString()}${item.unit} / 출고 ${qty.toLocaleString()}${item.unit}\n등록하면 재고가 ${(item.stock-qty).toLocaleString()}${item.unit}(마이너스)가 됩니다.\n\n그래도 출고 등록할까요?`)) return;
@@ -5670,7 +5936,8 @@ async function submitOut() {
   btn.disabled=true;
   await withSync(async()=>{
     await window._db_updateItem(item.code, { stock: newStock });
-    const histRef = await window._db_addHistoryRef({ date, type:'out', itemName, qty, partner:dest, afterStock:newStock, note, price, amount, billMonth, orderDate, currency, seller, manager, receiver, priceManual:!!(priceEl2&&priceEl2._userEdited), isSample, createdBy:getCurrentUserLabel() });
+    const histRef = await window._db_addHistoryRef({ date, type:'out', itemName, qty, partner:dest, afterStock:newStock, note, price, amount, billMonth, orderDate, currency, seller, manager, receiver, priceManual:!!(priceEl2&&priceEl2._userEdited), isSample, createdBy:getCurrentUserLabel(), ...(linkSo?{soId:linkSo._id, soNo:linkSo.soNo||''}:{}) });
+    if(linkSo) await mrpApplyShipment(linkSo, qty, date, histRef?.id||'');
     if(!isSample) {
       await window._db_addFinance({ date, type:'매출', itemName, qty, price, amount, partner:dest, paid, note, historyId: histRef?.id||'', createdBy:getCurrentUserLabel() });
       if(paid==='unpaid' && amount>0) {
@@ -8329,7 +8596,7 @@ async function deleteLgPriceHistoryEntry(id) {
 
 /* ── 발주 관리 ── */
 const ORDER_STATUS_BADGE = {
-  '발주요청':'badge-amber','발주확정':'badge-blue','입고대기':'badge-purple','입고완료':'badge-green'
+  '발주요청':'badge-amber','발주확정':'badge-blue','입고대기':'badge-purple','부분입고':'badge-purple','입고완료':'badge-green','취소':'badge-red'
 };
 const ORDER_STEPS = ['발주요청','발주확정','입고대기','입고완료'];
 
@@ -8342,27 +8609,30 @@ function renderOrders() {
       const codeMatch=it && it.code.toLowerCase().includes(q);
       if(!textMatch(q, [...itemFields(o.itemName), o.supplier, o.note])) return false;
     }
-    if(st&&o.status!==st) return false;
+    if(st==='__open'){ if(!(ordRemain(o)>0)) return false; }
+    else if(st&&o.status!==st) return false;
     return true;
   });
   const thisMonth=TODAY.slice(0,7);
   document.getElementById('ord-req').textContent=getOrders().filter(o=>o.status==='발주요청').length;
   document.getElementById('ord-cfm').textContent=getOrders().filter(o=>o.status==='발주확정').length;
-  document.getElementById('ord-wait').textContent=getOrders().filter(o=>o.status==='입고대기').length;
+  document.getElementById('ord-wait').textContent=getOrders().filter(o=>o.status==='입고대기'||o.status==='부분입고').length;
   document.getElementById('ord-done').textContent=getOrders().filter(o=>o.status==='입고완료'&&o.orderDate?.startsWith(thisMonth)).length;
 
   { const od=document.getElementById('orders-overdue'); if(od) od.innerHTML=overdueOrdersHtml(); }
   document.getElementById('orders-body').innerHTML=orders.length===0?
-    `<tr><td colspan="11"><div class="empty">발주 내역이 없습니다.</div></td></tr>`:
+    `<tr><td colspan="12"><div class="empty">발주 내역이 없습니다.</div></td></tr>`:
     orders.map(o=>{
-      const overdue=o.dueDate&&o.dueDate<TODAY&&o.status!=='입고완료';
+      const rem=ordRemain(o), recv=o.receivedQty||0;
+      const overdue=o.dueDate&&o.dueDate<TODAY&&rem>0;
       return `<tr style="${overdue?'background:var(--red-bg);':''}">
         <td>${o.orderDate}${o.poNo?`<div class="mono" style="font-size:10px;color:var(--text3)">${o.poNo}</div>`:''}</td>
         <td class="mono" style="font-size:11px;color:var(--text2);white-space:nowrap">${lgCodeOf(o.itemName,o.code)}</td>
         <td style="font-weight:500">${o.itemName}</td>
         <td>${o.supplier||'—'}</td>
         <td>${o.orderer||'—'}</td>
-        <td style="font-weight:600">${(o.qty||0).toLocaleString()}</td>
+        <td style="font-weight:600">${(o.qty||0).toLocaleString()}${o.source==='mrp'?' <span class="badge badge-blue" title="MRP 발주 제안으로 생성">MRP</span>':o.source==='auto'?' <span class="badge badge-red" title="안전재고 미달 자동 발주">자동</span>':''}</td>
+        <td style="white-space:nowrap">${recv?`<span style="color:var(--green)">${recv.toLocaleString()}</span>`:'<span style="color:var(--text3)">0</span>'} / <strong style="color:${rem?'var(--blue)':'var(--text3)'}">${rem.toLocaleString()}</strong>${(o.qty||0)>0&&recv>0?`<div style="width:70px;height:4px;background:var(--surface2);border-radius:2px;margin-top:3px;overflow:hidden"><div style="height:100%;width:${Math.min(100,Math.round(recv/(o.qty||1)*100))}%;background:var(--green)"></div></div>`:''}</td>
         <td style="font-family:monospace;font-size:12px">${(o.price||0).toLocaleString()}</td>
         <td style="font-weight:600">${won(o.amount)}</td>
         <td style="color:${overdue?'var(--red)':'inherit'}">${o.dueDate||'—'}${overdue?' ⚠':''}</td>
@@ -8371,7 +8641,8 @@ function renderOrders() {
         </td>
         <td>
           <div style="display:flex;gap:3px;flex-wrap:wrap;">
-            ${ORDER_STEPS.indexOf(o.status)<ORDER_STEPS.length-1?`<button class="btn btn-info btn-sm" onclick="advanceOrder('${o._id}','${o.status}','${o.itemName}',${o.qty||0})">▶ 다음</button>`:''}
+            ${['발주요청','발주확정'].includes(o.status)?`<button class="btn btn-info btn-sm" onclick="advanceOrder('${o._id}','${o.status}','${o.itemName}',${o.qty||0})">▶ 다음</button>`:''}
+            ${rem>0&&o.status!=='발주요청'?`<button class="btn btn-primary btn-sm" onclick="openReceiveModal('${o._id}')">입고 처리</button>`:''}
             <button class="btn btn-secondary btn-sm" onclick="openOrderModal('${o._id}')">수정</button>
             <button class="btn btn-secondary btn-sm" title="발주서 PDF 받기" onclick="openOrderModal('${o._id}');downloadPoPdf()">📄</button>
             <button class="btn btn-danger btn-sm" onclick="deleteOrder('${o._id}')">삭제</button>
@@ -8395,7 +8666,7 @@ function goOrderRegister(itemName, qty){
       const lastIn = getHistory().filter(h=>h.type==='in'&&h.itemName===itemName&&h.partner&&h.partner!=='발주 입고')
         .sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
       const lastOrd = getOrders().filter(o=>o.itemName===itemName&&o.supplier).sort((a,b)=>(b.orderDate||'').localeCompare(a.orderDate||''))[0];
-      const sup = (lastOrd&&lastOrd.supplier) || (lastIn&&lastIn.partner) || '';
+      const sup = ((getItem(itemName)||{}).maker||'').trim() || (lastOrd&&lastOrd.supplier) || (lastIn&&lastIn.partner) || '';   /* [변경ERP] Maker 우선 */
       if(sup){ document.getElementById('om-supplier').value = sup; poFillEmail(); }
       if(qty) document.getElementById('om-qty').value = qty;
       const it = getItem(itemName);
@@ -8441,10 +8712,17 @@ function openOrderModal(editId) {
         document.getElementById('om-price').value=item.buyPrice||0;
         // 매입 거래처(공급업체) 자동 채우기
         const buyPrices=getPrices().filter(p=>p.itemName===sel.value&&p.type==='매입');
+        /* [변경ERP] 공급업체 자동 입력: 품목 Maker 우선
+           → (Maker 없으면) 매입단가 거래처 → 지난 발주 공급업체 → 지난 입고 공급업체 */
+        const cands=[(item.maker||'').trim(), ...buyPrices.map(bp=>bp.partner),
+          ...getOrders().filter(o=>o.itemName===sel.value&&o.supplier&&o.supplier!=='미정').sort((x,y)=>(y.orderDate||'').localeCompare(x.orderDate||'')).map(o=>o.supplier),
+          ...getHistory().filter(h=>h.type==='in'&&h.itemName===sel.value&&h.partner&&h.partner!=='발주 입고').sort((x,y)=>(y.date||'').localeCompare(x.date||'')).map(h=>h.partner)].filter(Boolean);
+        const uniq=[...new Set(cands)];
         const supDl=document.getElementById('om-supplier-list');
-        if(supDl){ supDl.innerHTML=''; buyPrices.forEach(bp=>{ supDl.innerHTML+=`<option value="${bp.partner}">${bp.partner}</option>`; }); }
-        if(buyPrices.length>=1){
-          document.getElementById('om-supplier').value=buyPrices[0].partner;
+        if(supDl){ supDl.innerHTML=uniq.map(v=>`<option value="${String(v).replace(/"/g,'&quot;')}">`).join(''); }
+        const supEl=document.getElementById('om-supplier');
+        if(uniq.length){
+          supEl.value=uniq[0];
           poFillEmail();
         }
         calcOrderAmount();
@@ -9144,6 +9422,12 @@ async function saveOrder(fromPo){
   const editId=document.getElementById('om-edit-id').value;
   const poNo=poNumber(orderDate||TODAY, supplier, editId);       /* 발주서번호 자동 부여 */
   const obj={itemName,supplier,qty,price,amount:qty*price,orderDate,dueDate,status,note,poNo,orderer};
+  /* [변경ERP] 이미 입고된 수량이 있으면 단계는 입고 수량 기준으로 맞춤 */
+  if(editId){
+    const cur=getOrders().find(o=>o._id===editId);
+    const recv=cur?(cur.receivedQty||0):0;
+    if(recv>0) obj.status = recv>=qty ? '입고완료' : '부분입고';
+  }
   await withSync(async()=>{
     if(editId) { obj.updatedBy=getCurrentUserLabel(); await window._db_updateOrder(editId,obj); }
     else { obj.createdBy=getCurrentUserLabel(); await window._db_addOrder(obj); }
@@ -9156,8 +9440,8 @@ async function saveOrder(fromPo){
 async function advanceOrder(id, curStatus, itemName, qty){
   const next=ORDER_STEPS[ORDER_STEPS.indexOf(curStatus)+1];
   if(!next) return;
-  if(next==='입고완료'){
-    if(!confirm(`"${itemName}" 발주 ${qty}개를 입고 완료 처리하시겠습니까?\n재고에 자동으로 반영됩니다.`)) return;
+  if(next==='입고완료'){ openReceiveModal(id); return; }   /* [변경ERP] 입고 수량을 확인하고 처리 (부분입고 가능) */
+  if(false){
     const item=getItem(itemName);
     if(item){
       await withSync(async()=>{
@@ -9195,16 +9479,30 @@ function dsCompute(item, days, opt){
   const addNote=(d,t)=>{ (notes[d]=notes[d]||[]).push(t); };
   const info={overdue:[], noDue:[], pastFc:0};
   getOrders().forEach(o=>{
-    if(o.itemName!==item.name || o.status==='입고완료' || opt.noOrders) return;
-    const q=o.qty||0; if(!q) return;
-    if(!o.dueDate){ info.noDue.push(o); return; }
+    if(o.itemName!==item.name || opt.noOrders) return;
+    const q=ordRemain(o); if(!q) return;               /* [변경ERP] 부분입고 반영: 남은 수량만 */
     let d=o.dueDate;
+    if(!d){
+      info.noDue.push(o);
+      if(!opt.noDueAsLt) return;
+      d=dsAddDays(TODAY, parseInt(item.leadtime)||0);  /* MRP: 납기 미정 발주는 오늘+리드타임 도착으로 가정 */
+    }
     if(d<TODAY){ info.overdue.push(o); if(!opt.overdue) return; d=TODAY; }
     if(d>end) return;
     inMap[d]=(inMap[d]||0)+q;
-    addNote(d,'발주 입고 '+q.toLocaleString()+(o.supplier?' ('+o.supplier+')':'')+(o.dueDate<TODAY?' · 납기 '+o.dueDate+' 지연':'')+(o.status!=='입고대기'?' · '+o.status:''));
+    addNote(d,'발주 입고 '+q.toLocaleString()+(o.supplier?' ('+o.supplier+')':'')+(o.dueDate&&o.dueDate<TODAY?' · 납기 '+o.dueDate+' 지연':'')+(!o.dueDate?' · 납기 미정(리드타임 가정)':'')+(o.status!=='입고대기'?' · '+o.status:''));
+  });
+  /* [변경ERP] 판매주문 미출고 잔량 → 납기일에 출고 (납기 지난 주문은 오늘) */
+  if(!opt.noSO) getSalesOrders().forEach(so=>{
+    if(so.itemName!==item.name) return;
+    const q=soRemain(so); if(!q) return;
+    let d=so.dueDate||TODAY; if(d<TODAY) d=TODAY;
+    if(d>end) return;
+    outMap[d]=(outMap[d]||0)+q;
+    addNote(d,'판매주문 '+q.toLocaleString()+(so.customer?' ('+so.customer+')':'')+(so.dueDate&&so.dueDate<TODAY?' · 납기 '+so.dueDate+' 지남':''));
   });
   getForecast().forEach(f=>{
+    if(opt.noFc) return;
     if(f.itemName!==item.name || f.status==='완료') return;
     const d=f.forecastDate||''; if(!d) return;
     if(d<TODAY){ info.pastFc++; return; }
@@ -9641,7 +9939,7 @@ function renderStockAlert() {
       </div>
       <div>
         <div style="font-size:11px;color:var(--text3);margin-bottom:3px">예상 출고 / 안전재고</div>
-        <div style="font-size:13px">출고예정 <span style="color:var(--red);font-weight:600">-${totalFC.toLocaleString()}${i.unit}</span></div>
+        <div style="font-size:13px">출고예정 <span style="color:var(--red);font-weight:600">-${totalFC.toLocaleString()}${i.unit}</span>${(()=>{const sq=getSalesOrders().filter(o=>o.itemName===i.name).reduce((a,o)=>a+soRemain(o),0);return sq?` · 판매주문 <span style="color:var(--red);font-weight:600">-${sq.toLocaleString()}</span>`:'';})()}</div>
         <div style="font-size:12px;color:var(--text2)">안전재고 ${i.safe.toLocaleString()}${i.unit}</div>
       </div>
       <div>
@@ -9650,7 +9948,7 @@ function renderStockAlert() {
           level==='danger'?`<span class="badge badge-red">발주 없음</span>`:`<span class="badge badge-amber">검토 필요</span>`}
       </div>
       <div style="display:flex;flex-direction:column;gap:4px;">
-        ${level!=='ok'?`<button class="btn btn-primary btn-sm" onclick="goOrderRegister()">발주 등록</button>`:''}
+        ${level!=='ok'?`<button class="btn btn-primary btn-sm" data-n="${String(i.name).replace(/"/g,'&quot;')}" onclick="goOrderRegister(this.dataset.n,${mrpAutoQtyFor(i)})">발주 등록</button>`:''}
         <button class="btn btn-secondary btn-sm" onclick="showTab('forecast');openForecastModal()">예상 등록</button>
       </div>
     </div>`;
@@ -9665,6 +9963,7 @@ function renderStockAlert() {
     `<div style="padding:0 18px;">${warn.map(i=>makeRow(i,'warn')).join('')}</div>`;
   okEl.innerHTML=ok.length===0?'<div class="empty" style="padding:16px;">정상 품목이 없습니다.</div>':
     `<div style="padding:0 18px;">${ok.map(i=>makeRow(i,'ok')).join('')}</div>`;
+  if(typeof mrpRenderAutoStatus==='function') mrpRenderAutoStatus();
 }
 
 /* ── 거래처 관리 ── */
@@ -11264,6 +11563,7 @@ async function executeReset() {
   if(document.getElementById('reset-finance').checked)    collections.push({name:'finance',    label:'재무 장부'});
   if(document.getElementById('reset-orders').checked)     collections.push({name:'orders',     label:'발주 내역'});
   if(document.getElementById('reset-forecast').checked)   collections.push({name:'forecast',   label:'예상 출고'});
+  if(document.getElementById('reset-salesorders')?.checked) collections.push({name:'salesOrders', label:'판매주문'});
   if(document.getElementById('reset-prices').checked)     collections.push({name:'prices',     label:'단가 이력'},{name:'priceHistory',label:'단가 변동'});
   if(document.getElementById('reset-receivable').checked) collections.push({name:'receivable', label:'미수금'});
   if(document.getElementById('reset-items').checked)      collections.push({name:'items',      label:'품목'});
@@ -12848,6 +13148,753 @@ async function generateInvoiceExcel() {
 </script>
 
 </div><!-- /app-screen -->
+<script>
+/* =====================================================================
+   [변경ERP] MRP · 판매주문(재고 예약) · 발주 잔량 · 자동 알림/발주
+   - 예상재고 날짜별 타임라인 자동 계산 (dsCompute 공용 엔진)
+   - MRP 실행 → 발주 제안 → 선택 발주요청 생성
+   - 발주 → 입고 연동 (receivedQty / 부분입고 / 잔량)
+   - 판매주문 → 납기 순 재고 예약, 출고 연동 (shippedQty)
+   - 안전재고 미달 자동 알림 / 자동 발주요청
+   ===================================================================== */
+function getSalesOrders(){ return window._salesOrders || []; }
+const ORD_CLOSED=['입고완료','취소'];
+const SO_CLOSED=['출고완료','취소'];
+function ordRemain(o){ if(!o||ORD_CLOSED.includes(o.status)) return 0; return Math.max(0,(Number(o.qty)||0)-(Number(o.receivedQty)||0)); }
+function soRemain(o){ if(!o||SO_CLOSED.includes(o.status)) return 0; return Math.max(0,(Number(o.qty)||0)-(Number(o.shippedQty)||0)); }
+function mrpEsc(t){ return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function mrpN(n){ return Math.round(Number(n)||0).toLocaleString(); }
+function mrpMd(ymd){ if(!ymd) return '—'; const [,m,d]=ymd.split('-'); return (+m)+'/'+(+d); }
+function mrpDaysBetween(a,b){ return Math.round((new Date(b+'T00:00')-new Date(a+'T00:00'))/864e5); }
+const MRP_DOW=['일','월','화','수','목','금','토'];
+
+/* ── 재고 예약: 예약 주문을 납기 → 주문일 순으로 현재고에서 할당 ── */
+let _soAllocCache=null;
+function soAllocation(){
+  const items=getItems(), sos=getSalesOrders();
+  if(_soAllocCache && _soAllocCache.items===items && _soAllocCache.sos===sos) return _soAllocCache.map;
+  const map={}, byItem={};
+  sos.forEach(o=>{ if(o.reserve===false) return; if(!soRemain(o)) return; (byItem[o.itemName]=byItem[o.itemName]||[]).push(o); });
+  Object.keys(byItem).forEach(name=>{
+    const it=getItem(name); let avail=Math.max(0, it?Number(it.stock)||0:0);
+    byItem[name].sort((a,b)=>(a.dueDate||'9999').localeCompare(b.dueDate||'9999')||(a.orderDate||'').localeCompare(b.orderDate||'')||(a.soNo||'').localeCompare(b.soNo||''));
+    byItem[name].forEach(o=>{ const q=Math.min(soRemain(o),avail); map[o._id]=q; avail-=q; });
+  });
+  _soAllocCache={items,sos,map};
+  return map;
+}
+function soReservedOf(o){ return soAllocation()[o._id]||0; }
+function getReservedQty(name){ return getSalesOrders().filter(o=>o.itemName===name).reduce((a,o)=>a+soReservedOf(o),0); }
+function getSoDemand(name){ return getSalesOrders().filter(o=>o.itemName===name).reduce((a,o)=>a+soRemain(o),0); }
+function getAvailableStock(name){ const it=getItem(name); return (it?Number(it.stock)||0:0)-getReservedQty(name); }
+/* 다른 주문의 예약을 건드리지 않고 쓸 수 있는 재고 */
+function mrpFreeStockFor(name, exceptSoId){
+  const it=getItem(name); const st=it?Number(it.stock)||0:0;
+  return st-getSalesOrders().filter(o=>o.itemName===name&&o._id!==exceptSoId).reduce((a,o)=>a+soReservedOf(o),0);
+}
+
+/* ── 설정 (Firestore settings/mrp, 팀 공통) ── */
+const MRP_DEFAULTS={horizon:60, cover:30, lot:1000, useBoxLot:false, useFc:true, useSo:true, useAvg:false, autoNotify:true, autoOrder:false};
+let mrpSettings={...MRP_DEFAULTS}, _mrpSettingsLoaded=false, _mrpSettingsLoading=null;
+async function mrpLoadSettings(force){
+  if(_mrpSettingsLoaded && !force) return mrpSettings;
+  if(!window._db_getSetting || !(window._auth&&window._auth.currentUser)) return mrpSettings;
+  if(_mrpSettingsLoading) return _mrpSettingsLoading;
+  _mrpSettingsLoading=(async()=>{
+    try{ const d=await window._db_getSetting('mrp'); mrpSettings={...MRP_DEFAULTS,...(d||{})}; _mrpSettingsLoaded=true; }
+    catch(e){ console.warn('[MRP] 설정 읽기 실패', e); }
+    _mrpSettingsLoading=null; return mrpSettings;
+  })();
+  return _mrpSettingsLoading;
+}
+function mrpFillSettingsForm(S){
+  S=S||mrpSettings;
+  ['horizon','cover','lot'].forEach(k=>{ const el=document.getElementById('mrp-'+k); if(el) el.value=S[k]; });
+  ['useBoxLot','useFc','useSo','useAvg','autoNotify','autoOrder'].forEach(k=>{ const el=document.getElementById('mrp-'+k); if(el) el.checked=!!S[k]; });
+  const sum=document.getElementById('mrp-settings-summary');
+  if(sum) sum.textContent=`계획 ${mrpSettings.horizon}일 · 커버 ${mrpSettings.cover}일 · 단위 ${mrpSettings.useBoxLot?'장입수량/':''}${mrpN(mrpSettings.lot)} · 자동알림 ${mrpSettings.autoNotify?'켬':'끔'} · 자동발주 ${mrpSettings.autoOrder?'켬':'끔'}`;
+}
+function mrpReadSettingsForm(){
+  const num=(id,def,min)=>{ const v=parseInt(document.getElementById('mrp-'+id).value); return isNaN(v)?def:Math.max(min,v); };
+  const chk=id=>!!document.getElementById('mrp-'+id).checked;
+  return {horizon:num('horizon',60,7), cover:num('cover',30,0), lot:num('lot',1,1),
+    useBoxLot:chk('useBoxLot'), useFc:chk('useFc'), useSo:chk('useSo'), useAvg:chk('useAvg'), autoNotify:chk('autoNotify'), autoOrder:chk('autoOrder')};
+}
+async function mrpSaveSettings(){
+  const S=mrpReadSettingsForm();
+  if(S.autoOrder && !mrpSettings.autoOrder){
+    const prev=mrpSafetyLows().filter(x=>x.needAuto);
+    if(!confirm(`자동 발주요청을 켭니다.\n\n지금 기준으로 ${prev.length}개 품목에 발주요청이 바로 만들어집니다.${prev.length?'\n· '+prev.slice(0,8).map(x=>x.item.name+' '+mrpN(x.qty)).join('\n· ')+(prev.length>8?'\n…':''):''}\n\n자동 발주는 '발주요청' 단계로만 만들어지고, 담당자가 확정해야 공급업체에 나갑니다. 계속할까요?`)) return;
+  }
+  if(S.autoNotify && 'Notification' in window && Notification.permission==='default'){ try{ await Notification.requestPermission(); }catch(e){} }
+  await withSync(async()=>{ await window._db_setSetting('mrp', {...S, updatedBy:getCurrentUserLabel(), updatedAt:new Date().toISOString()}); });
+  mrpSettings={...MRP_DEFAULTS,...S}; _mrpSettingsLoaded=true;
+  mrpFillSettingsForm();
+  showToast('✓ MRP 설정을 저장했습니다 (팀 전체 적용)');
+  mrpScheduleAutoCheck(500);
+  if(_mrpResult) runMrp();
+}
+function mrpRoundLot(item, q){
+  if(!(q>0)) return 0;
+  const L=(mrpSettings.useBoxLot && Number(item.boxQty)>0) ? Number(item.boxQty) : Math.max(1, Number(mrpSettings.lot)||1);
+  let v=Math.ceil(q/L)*L;
+  if(Number(item.moq)>0 && v<Number(item.moq)) v=Math.ceil(Number(item.moq)/L)*L;
+  return v;
+}
+function mrpGuessSupplier(name){
+  const it=getItem(name);
+  if(it && (it.maker||'').trim()) return it.maker.trim();   /* Maker 우선 */
+  const lastOrd=getOrders().filter(o=>o.itemName===name&&o.supplier&&o.supplier!=='미정').sort((a,b)=>(b.orderDate||'').localeCompare(a.orderDate||''))[0];
+  if(lastOrd) return lastOrd.supplier;
+  const lastIn=getHistory().filter(h=>h.type==='in'&&h.itemName===name&&h.partner&&h.partner!=='발주 입고').sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
+  if(lastIn) return lastIn.partner;
+  const bp=getPrices().find(p=>p.itemName===name&&p.type==='매입'&&p.partner);
+  if(bp) return bp.partner;
+  return (it&&it.maker)||'';
+}
+function mrpGuessPrice(name, supplier){
+  try{ const pp=supplier?getPartnerPrice(name, supplier, '매입', TODAY):null; if(pp&&pp.price) return pp.price; }catch(e){}
+  const it=getItem(name); return (it&&Number(it.buyPrice))||0;
+}
+
+/* ── MRP 엔진: 품목 1개 ── */
+function mrpPlanItem(item, S){
+  S=S||mrpSettings;
+  const lt=parseInt(item.leadtime)||0, cover=Math.max(0,Number(S.cover)||0);
+  const H=Math.max(Number(S.horizon)||60, lt+cover+1);
+  const r=dsCompute(item, H, {avg:!!S.useAvg, overdue:true, noOrders:false, noSO:!S.useSo, noFc:!S.useFc, noDueAsLt:true});
+  const safe=Number(item.safe)||0;
+  const stock=Number(item.stock)||0;
+  const res={item, lt, H, r, safe, stock, reserved:getReservedQty(item.name), openPo:getPendingOrderQty(item.name),
+    demand:r.totOut, supply:r.totIn, need:false};
+  const idx=r.rows.findIndex(x=>x.stock<safe);
+  if(idx<0) return res;
+  const needDate=r.rows[idx].d;
+  const endIdx=Math.min(r.rows.length-1, idx+cover);
+  let minS=Infinity, minD=needDate;
+  for(let k=idx;k<=endIdx;k++){ if(r.rows[k].stock<minS){ minS=r.rows[k].stock; minD=r.rows[k].d; } }
+  const net=Math.max(0, safe-minS);
+  const qty=mrpRoundLot(item, net);
+  let orderBy=dsAddDays(needDate,-lt);
+  const late=orderBy<TODAY;
+  if(late) orderBy=TODAY;
+  const arrive=dsAddDays(orderBy, lt);
+  const lateDays=late?mrpDaysBetween(needDate, arrive):0;
+  const level=late?'urgent':(orderBy<=dsAddDays(TODAY,7)?'soon':'plan');
+  /* 근거: 필요일 ~ 커버 끝까지의 수요·공급 내역 */
+  const why=r.rows.slice(0,endIdx+1).filter(x=>x.note).map(x=>`${mrpMd(x.d)} ${x.note}`);
+  return {...res, need:true, needDate, minS, minD, net, qty, orderBy, arrive, late, lateDays, level, why,
+    endDate:r.rows[endIdx].d, supplier:mrpGuessSupplier(item.name)};
+}
+let _mrpResult=null, _mrpSel=new Set(), _mrpEdits={}, _mrpDataVer=0, _mrpRunVer=-1, _mrpOpenWhy=new Set();
+async function runMrp(){
+  await mrpLoadSettings();
+  const S={...mrpSettings};
+  const t0=performance.now();
+  const plans=getItems().map(i=>mrpPlanItem(i,S));
+  const sugg=plans.filter(p=>p.need&&p.qty>0)
+    .sort((a,b)=>({urgent:0,soon:1,plan:2}[a.level]-{urgent:0,soon:1,plan:2}[b.level])||a.orderBy.localeCompare(b.orderBy)||a.needDate.localeCompare(b.needDate));
+  _mrpResult={at:new Date(), by:getCurrentUserLabel(), S, sugg, total:plans.length,
+    noLt:plans.filter(p=>!p.lt).length, ms:Math.round(performance.now()-t0)};
+  _mrpRunVer=_mrpDataVer;
+  _mrpSel=new Set(sugg.filter(p=>p.level!=='plan').map(p=>p.item.name));
+  _mrpEdits={};
+  renderMrp();
+}
+function mrpRowQty(p){ const e=_mrpEdits[p.item.name]; return e&&e.qty!=null?e.qty:p.qty; }
+function mrpRowSup(p){ const e=_mrpEdits[p.item.name]; return e&&e.supplier!=null?e.supplier:p.supplier; }
+function mrpEdit(name, key, val){ _mrpEdits[name]={..._mrpEdits[name], [key]: key==='qty'?Math.max(0,parseInt(val)||0):String(val||'').trim()}; mrpUpdateTotals(); }
+function mrpToggle(name, on){ if(on) _mrpSel.add(name); else _mrpSel.delete(name); mrpUpdateTotals(); }
+function mrpToggleAll(on){ (_mrpResult?.sugg||[]).forEach(p=>on?_mrpSel.add(p.item.name):_mrpSel.delete(p.item.name)); renderMrp(); }
+function mrpToggleWhy(name){ if(_mrpOpenWhy.has(name)) _mrpOpenWhy.delete(name); else _mrpOpenWhy.add(name); renderMrp(); }
+function mrpUpdateTotals(){
+  const el=document.getElementById('mrp-sel-total'); if(!el||!_mrpResult) return;
+  const sel=_mrpResult.sugg.filter(p=>_mrpSel.has(p.item.name));
+  const amt=sel.reduce((a,p)=>a+mrpRowQty(p)*mrpGuessPrice(p.item.name, mrpRowSup(p)),0);
+  el.textContent=`선택 ${sel.length}건 · 예상 금액 ${won(Math.round(amt))}`;
+  const btn=document.getElementById('mrp-create-btn'); if(btn) btn.textContent=`선택 ${sel.length}건 발주요청 생성`;
+}
+function renderMrp(){
+  const body=document.getElementById('mrp-body'); if(!body) return;
+  mrpFillSettingsForm();
+  const last=document.getElementById('mrp-last');
+  if(!_mrpResult){
+    if(last) last.textContent='';
+    body.innerHTML=`<div class="card"><div class="empty" style="padding:30px;">▶ <strong>MRP 실행</strong>을 누르면 품목별로 언제 재고가 안전재고 아래로 내려가는지 계산하고,<br>리드타임을 거꾸로 따져 <strong>발주해야 할 날짜와 수량</strong>을 제안합니다.</div></div>`;
+    if(getItems().length && (window._orders)) setTimeout(()=>{ if(!_mrpResult && activeTab==='mrp') runMrp(); },50);
+    return;
+  }
+  const R=_mrpResult, S=R.S;
+  const stale=_mrpDataVer!==_mrpRunVer;
+  if(last) last.innerHTML=`마지막 실행 ${R.at.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})} · 품목 ${R.total}개 · ${R.ms}ms${stale?' · <span style="color:var(--amber);font-weight:600">데이터가 바뀌었습니다 — 다시 실행하세요</span>':''}`;
+  const q=(document.getElementById('mrp-search')?.value||'').trim().toLowerCase();
+  const list=R.sugg.filter(p=>!q||textMatch(q,[...itemFields(p.item.name), mrpRowSup(p)]));
+  const cnt=l=>R.sugg.filter(p=>p.level===l).length;
+  const badge=p=>p.level==='urgent'?`<span class="badge badge-red">🚨 긴급</span>`:p.level==='soon'?`<span class="badge badge-amber">⚠ 7일 안 발주</span>`:`<span class="badge badge-blue">📅 계획</span>`;
+  const allSel=list.length&&list.every(p=>_mrpSel.has(p.item.name));
+  body.innerHTML=`
+    <div class="metrics" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+      <div class="metric-card"><div class="metric-label">긴급 (발주 권장일 지남)</div><div class="metric-value red">${cnt('urgent')}</div><div class="metric-sub">지금 발주해도 필요일보다 늦게 도착</div></div>
+      <div class="metric-card"><div class="metric-label">7일 안 발주</div><div class="metric-value amber">${cnt('soon')}</div><div class="metric-sub">발주 권장일이 이번 주</div></div>
+      <div class="metric-card"><div class="metric-label">계획 (그 이후)</div><div class="metric-value blue">${cnt('plan')}</div><div class="metric-sub">계획 기간 ${S.horizon}일 안</div></div>
+      <div class="metric-card"><div class="metric-label">리드타임 미설정</div><div class="metric-value ${R.noLt?'amber':''}">${R.noLt}</div><div class="metric-sub">리드타임 0일로 계산</div></div>
+    </div>
+    <div class="card card-table">
+      <div class="card-header"><div class="card-title">발주 제안 ${R.sugg.length}건</div><div id="mrp-sel-total" style="font-size:12px;color:var(--text2)"></div></div>
+      <div style="overflow-x:auto;width:0;min-width:100%">
+      <table class="mrp-table"><thead><tr>
+        <th><input type="checkbox" ${allSel?'checked':''} onchange="mrpToggleAll(this.checked)" title="전체 선택"></th>
+        <th>판정</th><th>LG 코드</th><th>품목</th><th class="num">현재고</th><th class="num">예약</th><th class="num">발주잔량</th><th class="num">기간 수요</th><th class="num">안전재고</th>
+        <th>부족 시작</th><th>발주 권장일</th><th>공급업체</th><th class="num">제안 수량</th><th></th></tr></thead>
+      <tbody>${list.length?list.map(p=>{
+        const i=p.item, n=mrpEsc(i.name), u=i.unit||'';
+        const qv=mrpRowQty(p), sv=mrpRowSup(p);
+        const open=_mrpOpenWhy.has(i.name);
+        return `<tr class="${p.level==='urgent'?'mrp-urgent':''}">
+          <td><input type="checkbox" ${_mrpSel.has(i.name)?'checked':''} data-n="${n}" onchange="mrpToggle(this.dataset.n,this.checked)"></td>
+          <td>${badge(p)}${p.late?`<div style="font-size:10px;color:var(--red)">필요일보다 ${p.lateDays}일 늦음</div>`:''}</td>
+          <td class="mono" style="font-size:11px;color:var(--text2)">${mrpEsc(i.code||'—')}</td>
+          <td style="font-weight:600">${n}${!p.lt?' <span class="badge badge-amber" title="리드타임 미설정">LT?</span>':` <span style="font-size:10px;color:var(--text3)">LT ${p.lt}일</span>`}</td>
+          <td class="num">${mrpN(p.stock)}</td>
+          <td class="num" style="color:${p.reserved?'var(--purple)':'var(--text3)'}">${p.reserved?mrpN(p.reserved):'—'}</td>
+          <td class="num" style="color:var(--blue)">${p.openPo?mrpN(p.openPo):'—'}</td>
+          <td class="num" style="color:var(--red)">${p.demand?'−'+mrpN(p.demand):'—'}</td>
+          <td class="num">${mrpN(p.safe)}</td>
+          <td>${p.needDate===TODAY?'<strong style="color:var(--red)">오늘</strong>':mrpMd(p.needDate)+' ('+MRP_DOW[new Date(p.needDate+'T00:00').getDay()]+')'}<div style="font-size:10px;color:var(--text3)">최저 ${mrpN(p.minS)} (${mrpMd(p.minD)})</div></td>
+          <td style="font-weight:700;color:${p.late?'var(--red)':p.level==='soon'?'var(--amber)':'inherit'}">${p.orderBy===TODAY?'오늘':mrpMd(p.orderBy)}<div style="font-size:10px;font-weight:400;color:var(--text3)">입고 예상 ${mrpMd(p.arrive)}</div></td>
+          <td><input class="mrp-in mrp-sup" value="${mrpEsc(sv)}" placeholder="공급업체" data-n="${n}" onchange="mrpEdit(this.dataset.n,'supplier',this.value)"></td>
+          <td class="num"><input class="mrp-in" type="number" min="0" value="${qv}" data-n="${n}" onchange="mrpEdit(this.dataset.n,'qty',this.value)"> <span style="font-size:10px;color:var(--text3)">${mrpEsc(u)}</span><div style="font-size:10px;color:var(--text3)">순소요 ${mrpN(p.net)} · ${won(Math.round(qv*mrpGuessPrice(i.name,sv)))}</div></td>
+          <td style="display:flex;gap:4px;"><button class="btn btn-secondary btn-sm" data-n="${n}" onclick="mrpToggleWhy(this.dataset.n)">${open?'접기':'근거'}</button><button class="btn btn-secondary btn-sm" data-n="${n}" onclick="mrpOpenDaily(this.dataset.n)" title="일별 예상재고">📈</button></td>
+        </tr>${open?`<tr><td colspan="14" class="mrp-why"><strong>계산 근거</strong> — 오늘 재고 ${mrpN(p.stock)}에서 날짜별 수요·공급을 더하고 빼면 <strong>${p.needDate}</strong>에 안전재고 ${mrpN(p.safe)} 아래로 내려갑니다.
+          그날부터 ${S.cover}일(~${p.endDate}) 동안 가장 낮은 예상재고는 <strong>${mrpN(p.minS)}</strong>이므로, 안전재고까지 채우려면 <strong>${mrpN(p.net)}</strong>이 필요하고 발주 단위로 올려 <strong>${mrpN(p.qty)}</strong>을 제안합니다.
+          리드타임 ${p.lt}일을 거꾸로 계산한 발주 권장일은 ${dsAddDays(p.needDate,-p.lt)}${p.late?' (이미 지남 → 오늘 발주해도 '+p.arrive+' 도착)':''}입니다.
+          <div style="margin-top:6px;color:var(--text3)">${p.why.length?p.why.slice(0,40).map(mrpEsc).join('<br>'):'예정된 입출고 없음 (현재고가 이미 안전재고 미만)'}${p.why.length>40?'<br>…':''}</div></td></tr>`:''}`;
+      }).join(''):`<tr><td colspan="14"><div class="empty">${q?'검색 결과가 없습니다':'계획 기간 안에 안전재고 아래로 내려가는 품목이 없습니다 ✓'}</div></td></tr>`}</tbody></table></div>
+    </div>
+    <div style="font-size:11px;color:var(--text3);margin-top:8px;line-height:1.7">
+      계산식 — 날짜별 예상재고 = 현재고 + 발주 잔량(납기일, 납기 미정이면 오늘+리드타임) − ${[S.useFc?'예상 출고':'',S.useSo?'판매주문 잔량(납기일)':'',S.useAvg?'일평균 출고':''].filter(Boolean).join(' − ')||'(수요 반영 안 함)'}.
+      처음 안전재고 아래로 내려가는 날이 '부족 시작', 그날에서 리드타임을 뺀 날이 '발주 권장일'입니다. 이미 만든 발주요청도 잔량으로 계산하므로, 발주를 만든 뒤 다시 실행하면 제안에서 빠집니다.
+    </div>`;
+  mrpUpdateTotals();
+}
+function mrpOpenDaily(name){
+  showTab('dailystock');
+  setTimeout(()=>{ try{ dsPick(name); }catch(e){} },80);
+}
+function mrpPoNoFactory(date){
+  const prefix='UNI'+String(date||TODAY).replace(/-/g,'').slice(2)+'-';
+  let max=0; const bySup={};
+  getOrders().forEach(o=>{ if(o.poNo&&o.poNo.startsWith(prefix)){ const n=parseInt(o.poNo.slice(prefix.length))||0; if(n>max) max=n; const k=poNorm(o.supplier); if(!bySup[k]) bySup[k]=o.poNo; } });
+  return sup=>{ const k=poNorm(sup); if(!bySup[k]){ max++; bySup[k]=prefix+String(max).padStart(3,'0'); } return bySup[k]; };
+}
+async function mrpCreateSelected(){
+  if(!isOrderAdmin()){ showToast('⚠ 발주 등록 권한이 없습니다.'); return; }
+  if(!_mrpResult){ showToast('먼저 MRP를 실행하세요.'); return; }
+  if(_mrpDataVer!==_mrpRunVer && !confirm('MRP 실행 뒤에 데이터가 바뀌었습니다. 다시 실행하지 않고 그대로 만들까요?')) return;
+  const sel=_mrpResult.sugg.filter(p=>_mrpSel.has(p.item.name)&&mrpRowQty(p)>0);
+  if(!sel.length){ showToast('선택한 제안이 없습니다.'); return; }
+  const noSup=sel.filter(p=>!mrpRowSup(p));
+  if(!confirm(`${sel.length}건을 '발주요청' 단계로 만듭니다.${noSup.length?`\n\n공급업체가 비어 있는 ${noSup.length}건은 '미정'으로 저장됩니다.`:''}\n\n계속할까요?`)) return;
+  const poOf=mrpPoNoFactory(TODAY);
+  const me=poMyName();
+  let ok=0;
+  await withSync(async()=>{
+    for(const p of sel){
+      const supplier=mrpRowSup(p)||'미정', qty=mrpRowQty(p), price=mrpGuessPrice(p.item.name, supplier);
+      await window._db_addOrderRef({itemName:p.item.name, supplier, qty, price, amount:qty*price, orderDate:TODAY,
+        dueDate:p.late?p.arrive:p.needDate, status:'발주요청', receivedQty:0,
+        note:`MRP 제안: ${p.needDate} 안전재고 미달 예상 (최저 ${mrpN(p.minS)})`, poNo:poOf(supplier), orderer:me,
+        source:'mrp', mrpNeedDate:p.needDate, createdBy:getCurrentUserLabel()});
+      ok++;
+    }
+  });
+  showToast(`✓ 발주요청 ${ok}건을 만들었습니다 — 발주 관리에서 확정하세요`);
+  _mrpSel.clear();
+  setTimeout(runMrp, 1200);
+}
+function exportMrpExcel(){
+  if(!_mrpResult||!_mrpResult.sugg.length){ showToast('내보낼 제안이 없습니다.'); return; }
+  if(typeof XLSX==='undefined'){ showToast('⚠ 엑셀 라이브러리를 불러오지 못했습니다.'); return; }
+  const rows=[['판정','LG 코드','품목','리드타임','현재고','예약','발주잔량','기간 수요','안전재고','부족 시작','최저 예상재고','발주 권장일','입고 예상','공급업체','순소요','제안 수량','예상 단가','예상 금액']];
+  _mrpResult.sugg.forEach(p=>{ const q=mrpRowQty(p), s=mrpRowSup(p), pr=mrpGuessPrice(p.item.name,s);
+    rows.push([{urgent:'긴급',soon:'7일 안',plan:'계획'}[p.level], p.item.code||'', p.item.name, p.lt, p.stock, p.reserved, p.openPo, p.demand, p.safe, p.needDate, Math.round(p.minS), p.orderBy, p.arrive, s, Math.round(p.net), q, pr, q*pr]); });
+  const ws=XLSX.utils.aoa_to_sheet(rows); ws['!cols']=rows[0].map((h,i)=>({wch:i===2?28:12}));
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'MRP 발주제안');
+  XLSX.writeFile(wb, `MRP_발주제안_${TODAY}.xlsx`);
+}
+
+/* ── 예상재고 타임라인 (전 품목 × 날짜/주) ── */
+function renderTimeline(){
+  const body=document.getElementById('tl-body'); if(!body) return;
+  const unit=document.getElementById('tl-unit').value||'d30';
+  const mode=unit[0], n=parseInt(unit.slice(1))||30;
+  const days=mode==='d'?n:n*7;
+  const opt={avg:document.getElementById('tl-avg').checked, overdue:true, noOrders:!document.getElementById('tl-po').checked,
+    noSO:!document.getElementById('tl-so').checked, noFc:!document.getElementById('tl-fc').checked, noDueAsLt:true};
+  const q=(document.getElementById('tl-search').value||'').trim().toLowerCase();
+  const onlyShort=document.getElementById('tl-short').checked;
+  const buckets=[];
+  if(mode==='d') for(let k=0;k<days;k++){ const d=dsAddDays(TODAY,k); const dow=new Date(d+'T00:00').getDay(); buckets.push({from:k,to:k,label:k===0?'오늘':mrpMd(d),sub:MRP_DOW[dow],wk:dow===0||dow===6}); }
+  else for(let w=0;w<n;w++){ const d=dsAddDays(TODAY,w*7); buckets.push({from:w*7,to:w*7+6,label:mrpMd(d)+'~',sub:w===0?'이번 주':(w+1)+'주차'}); }
+  const all=getItems().filter(i=>!q||textMatch(q,itemFields(i.name))).map(i=>{
+    const r=dsCompute(i,days,opt), safe=Number(i.safe)||0;
+    const cells=buckets.map(b=>{ let mn=Infinity, inQ=0, outQ=0; const notes=[];
+      for(let k=b.from;k<=b.to;k++){ const x=r.rows[k]; if(!x) continue; if(x.stock<mn) mn=x.stock; inQ+=x.inQ; outQ+=x.outQ+x.avgQ; if(x.note) notes.push(mrpMd(x.d)+' '+x.note); }
+      return {mn,inQ,outQ,notes}; });
+    return {i, r, safe, cells, short:!!r.firstLow||r.minStock<0};
+  });
+  const list=(onlyShort&&!q?all.filter(x=>x.short):all)
+    .sort((a,b)=>((a.r.firstZero||'9999').localeCompare(b.r.firstZero||'9999'))||((a.r.firstLow||'9999').localeCompare(b.r.firstLow||'9999'))||String(a.i.code||'').localeCompare(String(b.i.code||'')));
+  const negCnt=all.filter(x=>x.r.minStock<0).length, lowCnt=all.filter(x=>x.r.firstLow).length;
+  const first=all.map(x=>x.r.firstLow).filter(Boolean).sort()[0];
+  const MAX=400, shown=list.slice(0,MAX);
+  body.innerHTML=`
+    <div class="metrics" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+      <div class="metric-card"><div class="metric-label">대상 품목</div><div class="metric-value">${all.length}</div><div class="metric-sub">${days}일 (${mode==='d'?'일':'주'} 단위)</div></div>
+      <div class="metric-card"><div class="metric-label">안전재고 미달 예상</div><div class="metric-value amber">${lowCnt}</div><div class="metric-sub">기간 안 한 번이라도</div></div>
+      <div class="metric-card"><div class="metric-label">재고 마이너스 예상</div><div class="metric-value red">${negCnt}</div><div class="metric-sub">출고할 재고가 모자람</div></div>
+      <div class="metric-card"><div class="metric-label">가장 빠른 부족일</div><div class="metric-value ${first?'red':'green'}" style="font-size:${first?'22px':'16px'}">${first?(first===TODAY?'오늘':mrpMd(first)):'없음'}</div><div class="metric-sub">${first?mrpDaysBetween(TODAY,first)+'일 후':'기간 안 안전'}</div></div>
+    </div>
+    <div class="tl-legend"><span><i style="background:#F7C1C1"></i>재고 마이너스</span><span><i style="background:#FCEBC7"></i>안전재고 미만</span><span style="color:var(--blue)">▲ 입고예정</span><span style="color:var(--red)">▼ 출고예정</span><span>칸 숫자 = ${mode==='d'?'그날':'그 주 중 가장 낮은'} 예상재고 · 행을 누르면 일별 상세</span></div>
+    ${shown.length?`<div class="tl-wrap"><table class="tl-table"><thead><tr>
+      <th class="tl-fix tl-c0">LG 코드</th><th class="tl-fix tl-c1">품목</th><th>현재고</th><th>예약</th><th>안전</th>
+      ${buckets.map(b=>`<th class="${b.wk?'tl-wkend':''}">${b.label}<div style="font-weight:400;font-size:9px;color:var(--text3)">${b.sub}</div></th>`).join('')}
+    </tr></thead><tbody>${shown.map(x=>{ const i=x.i, res=getReservedQty(i.name);
+      return `<tr data-n="${mrpEsc(i.name)}" onclick="mrpOpenDaily(this.dataset.n)">
+        <td class="tl-fix tl-c0 mono" style="color:var(--text2)">${mrpEsc(i.code||'—')}</td>
+        <td class="tl-fix tl-c1" style="font-weight:600" title="${mrpEsc(i.name)}">${mrpEsc(i.name)}</td>
+        <td>${mrpN(i.stock)}</td><td style="color:${res?'var(--purple)':'var(--text3)'}">${res?mrpN(res):'—'}</td><td style="color:var(--text3)">${mrpN(x.safe)}</td>
+        ${x.cells.map(c=>{ const cls=c.mn<0?'tl-neg':c.mn<x.safe?'tl-low':'tl-ok';
+          const ev=(c.inQ?`<span class="tl-ev" style="color:var(--blue)">▲${mrpN(c.inQ)}</span>`:'')+(c.outQ?`<span class="tl-ev" style="color:var(--red)">▼${mrpN(c.outQ)}</span>`:'');
+          return `<td class="${cls}" title="${mrpEsc(c.notes.join('\n'))}">${mrpN(c.mn)}${ev}</td>`; }).join('')}
+      </tr>`; }).join('')}</tbody></table></div>${list.length>MAX?`<div style="font-size:11px;color:var(--text3);margin-top:6px">${list.length}개 중 ${MAX}개만 표시 — 검색으로 좁혀 보세요.</div>`:''}`
+    :`<div class="card"><div class="empty" style="padding:30px">${q?'검색 결과가 없습니다':onlyShort?'기간 안에 안전재고 아래로 내려가는 품목이 없습니다 ✓':'품목이 없습니다'}</div></div>`}`;
+}
+
+/* ── 발주 → 입고 연동 ── */
+async function mrpApplyReceipt(o, qty, date, histId){
+  const recv=(Number(o.receivedQty)||0)+qty;
+  const status=recv>=(Number(o.qty)||0)?'입고완료':'부분입고';
+  const receipts=[...(Array.isArray(o.receipts)?o.receipts:[]), {date, qty, historyId:histId||'', by:getCurrentUserLabel()}];
+  await window._db_updateOrder(o._id, {receivedQty:recv, receipts, status, lastReceivedAt:date, updatedBy:getCurrentUserLabel()});
+}
+async function mrpApplyShipment(so, qty, date, histId){
+  const shipped=(Number(so.shippedQty)||0)+qty;
+  const status=shipped>=(Number(so.qty)||0)?'출고완료':'부분출고';
+  const shipments=[...(Array.isArray(so.shipments)?so.shipments:[]), {date, qty, historyId:histId||'', by:getCurrentUserLabel()}];
+  await window._db_updateSalesOrder(so._id, {shippedQty:shipped, shipments, status, lastShippedAt:date});
+}
+/* 이력 삭제 시 연결된 발주/판매주문 수량 원복 */
+async function mrpUnlinkHistory(h){
+  try{
+    if(h.type==='in' && h.poId){
+      const o=getOrders().find(x=>x._id===h.poId); if(!o) return;
+      const receipts=(o.receipts||[]).filter(r=>r.historyId!==h._id);
+      const recv=Math.max(0,(Number(o.receivedQty)||0)-(Number(h.qty)||0));
+      const status=recv>=(Number(o.qty)||0)?'입고완료':recv>0?'부분입고':'입고대기';
+      await window._db_updateOrder(o._id,{receivedQty:recv, receipts, status});
+    }
+    if(h.type==='out' && h.soId){
+      const so=getSalesOrders().find(x=>x._id===h.soId); if(!so) return;
+      const shipments=(so.shipments||[]).filter(r=>r.historyId!==h._id);
+      const shipped=Math.max(0,(Number(so.shippedQty)||0)-(Number(h.qty)||0));
+      const status=so.status==='취소'?'취소':shipped>=(Number(so.qty)||0)?'출고완료':shipped>0?'부분출고':'접수';
+      await window._db_updateSalesOrder(so._id,{shippedQty:shipped, shipments, status});
+    }
+  }catch(e){ console.warn('[변경ERP] 연결 원복 실패', e); }
+}
+function openReceiveModal(id){
+  if(!isOrderAdmin()){ showToast('⚠ 발주 수정 권한이 없습니다.'); return; }
+  const o=getOrders().find(x=>x._id===id); if(!o) return;
+  const rem=ordRemain(o);
+  if(rem<=0){ showToast('남은 입고 수량이 없습니다.'); return; }
+  const it=getItem(o.itemName), u=it?.unit||'';
+  document.getElementById('rv-id').value=id;
+  document.getElementById('rv-qty').value=rem;
+  document.getElementById('rv-date').value=TODAY;
+  document.getElementById('rv-price').value=o.price||it?.buyPrice||0;
+  document.getElementById('rv-note').value='';
+  const recs=(o.receipts||[]).map(r=>`${r.date} ${mrpN(r.qty)}`).join(', ');
+  document.getElementById('rv-info').innerHTML=`<strong>${mrpEsc(o.itemName)}</strong> <span class="mono" style="color:var(--text3)">${mrpEsc(lgCodeOf(o.itemName,o.code))}</span><br>
+    ${mrpEsc(o.poNo||'')} · ${mrpEsc(o.supplier||'')} · 납기 ${o.dueDate||'미정'}<br>
+    발주 <strong>${mrpN(o.qty)}${u}</strong> · 입고 ${mrpN(o.receivedQty||0)} · 잔량 <strong style="color:var(--blue)">${mrpN(rem)}${u}</strong>${recs?`<br><span style="color:var(--text3)">입고 기록: ${mrpEsc(recs)}</span>`:''}`;
+  rvUpdate();
+  document.getElementById('rv-modal').classList.add('open');
+  setTimeout(()=>document.getElementById('rv-qty').select(),50);
+}
+function rvUpdate(){
+  const o=getOrders().find(x=>x._id===document.getElementById('rv-id').value); if(!o) return;
+  const q=parseInt(document.getElementById('rv-qty').value)||0, after=ordRemain(o)-q;
+  document.getElementById('rv-after').innerHTML=after>0?`${mrpN(after)} <span style="font-size:11px;color:var(--purple)">(부분입고)</span>`:after===0?'0 <span style="font-size:11px;color:var(--green)">(입고완료)</span>':`<span style="color:var(--red)">${mrpN(-after)} 초과</span>`;
+}
+async function submitReceive(){
+  const o=getOrders().find(x=>x._id===document.getElementById('rv-id').value); if(!o) return;
+  const qty=parseInt(document.getElementById('rv-qty').value)||0;
+  const date=document.getElementById('rv-date').value;
+  const price=parseFloat(document.getElementById('rv-price').value)||0;
+  const note=document.getElementById('rv-note').value.trim();
+  if(qty<=0){ showToast('⚠ 입고 수량을 입력하세요.'); return; }
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){ showToast('⚠ 입고일자를 입력하세요.'); return; }
+  const item=getItem(o.itemName); if(!item){ alert('품목을 찾을 수 없습니다: '+o.itemName); return; }
+  if(qty>ordRemain(o) && !confirm(`잔량 ${mrpN(ordRemain(o))}보다 ${mrpN(qty-ordRemain(o))} 많이 입고합니다. 계속할까요?`)) return;
+  const btn=document.getElementById('rv-submit'); btn.disabled=true;
+  const newStock=(Number(item.stock)||0)+qty, amount=price*qty;
+  await withSync(async()=>{
+    await window._db_updateItem(item.code,{stock:newStock});
+    const histRef=await window._db_addHistoryRef({date,type:'in',itemName:o.itemName,qty,partner:o.supplier||'',supplier:o.supplier||'',afterStock:newStock,
+      note:note||('발주 입고 '+(o.poNo||'')), price, amount, currency:item.buyCurrency||'KRW', priceManual:false, isSample:false,
+      poId:o._id, poNo:o.poNo||'', createdBy:getCurrentUserLabel()});
+    await window._db_addFinance({date,type:'매입',itemName:o.itemName,qty,price,amount,partner:o.supplier||'',paid:'paid',note:note||('발주 입고 '+(o.poNo||'')),historyId:histRef?.id||'',createdBy:getCurrentUserLabel()});
+    await mrpApplyReceipt(o, qty, date, histRef?.id||'');
+  });
+  btn.disabled=false;
+  document.getElementById('rv-modal').classList.remove('open');
+  const left=Math.max(0,ordRemain(o)-qty);
+  showToast(`✓ 입고 처리: ${o.itemName} +${mrpN(qty)}${item.unit||''}${left?` · 잔량 ${mrpN(left)}`:' · 입고완료'}`);
+}
+
+/* ── 입고/출고 화면의 발주·판매주문 연결 선택 ── */
+function mrpRefreshLinkSelects(){ mrpFillInPo(false); mrpFillOutSo(false); }
+function mrpResetLinkSelect(p){
+  const sel=document.getElementById(p==='in'?'in-po':'out-so'), wrap=document.getElementById(p==='in'?'in-po-wrap':'out-so-wrap');
+  if(sel){ sel.innerHTML=''; sel.dataset.item=''; } if(wrap) wrap.style.display='none';
+}
+function mrpFillInPo(itemChanged){
+  const sel=document.getElementById('in-po'), wrap=document.getElementById('in-po-wrap'); if(!sel||!wrap) return;
+  const name=document.getElementById('in-item').value;
+  /* 실제로 들어올 발주(입고대기·부분입고 → 발주확정 → 발주요청) 먼저, 그다음 납기 순 */
+  const rk={'부분입고':0,'입고대기':0,'발주확정':1,'발주요청':2};
+  const list=name?getOrders().filter(o=>o.itemName===name&&ordRemain(o)>0).sort((a,b)=>((rk[a.status]??1)-(rk[b.status]??1))||(a.dueDate||'9999').localeCompare(b.dueDate||'9999')||(a.orderDate||'').localeCompare(b.orderDate||'')):[];
+  const changed=itemChanged || sel.dataset.item!==name;
+  const cur=changed?'':sel.value;
+  sel.dataset.item=name;
+  if(!list.length){ sel.innerHTML=''; wrap.style.display='none'; return; }
+  wrap.style.display='flex';
+  sel.innerHTML='<option value="">발주와 연결하지 않음 (일반 입고)</option>'+list.map(o=>`<option value="${o._id}">${mrpEsc(o.poNo||o.orderDate||'')} · ${mrpEsc(o.supplier||'공급업체 미정')} · 잔량 ${mrpN(ordRemain(o))} / ${mrpN(o.qty)} · 납기 ${o.dueDate||'미정'} · ${mrpEsc(o.status)}</option>`).join('');
+  if(cur && list.some(o=>o._id===cur)) sel.value=cur;
+  else if(changed){ sel.value=list[0]._id; mrpOnInPoChange(true); return; }   /* 품목을 고르면 가장 이른 납기 발주를 자동 연결 */
+  mrpInPoHint();
+}
+function mrpInPoHint(auto){
+  const sel=document.getElementById('in-po'), h=document.getElementById('in-po-hint'); if(!sel||!h) return;
+  const o=getOrders().find(x=>x._id===sel.value);
+  h.innerHTML=o?`입고하면 이 발주 잔량에서 빠집니다${auto?' <span style="color:var(--amber)">(자동 선택 — 일반 입고면 바꾸세요)</span>':''}`:'<span style="color:var(--text3)">발주 잔량에 반영하지 않습니다</span>';
+}
+function mrpOnInPoChange(auto){
+  const sel=document.getElementById('in-po'); const o=getOrders().find(x=>x._id===sel.value);
+  if(o){
+    const supEl=document.getElementById('in-supplier'), prEl=document.getElementById('in-price'), qEl=document.getElementById('in-qty');
+    if(o.supplier && o.supplier!=='미정'){ supEl.value=o.supplier; supEl._userEdited=true; }
+    if(o.price){ prEl.value=o.price; prEl._userEdited=true; }
+    if(!qEl.value) qEl.value=ordRemain(o);
+    try{ calcAmount('in'); }catch(e){}
+  }
+  mrpInPoHint(auto===true);
+}
+function mrpFillOutSo(itemChanged){
+  const sel=document.getElementById('out-so'), wrap=document.getElementById('out-so-wrap'); if(!sel||!wrap) return;
+  const name=document.getElementById('out-item').value;
+  const dest=(document.getElementById('out-dest').value||'').trim();
+  const dn=poNorm(dest);
+  const list=name?getSalesOrders().filter(o=>o.itemName===name&&soRemain(o)>0)
+    .sort((a,b)=>((dn&&poNorm(b.customer)===dn)-(dn&&poNorm(a.customer)===dn))||(a.dueDate||'9999').localeCompare(b.dueDate||'9999')):[];
+  const changed=itemChanged || sel.dataset.item!==name;
+  const cur=changed?'':sel.value;
+  sel.dataset.item=name;
+  if(!list.length){ sel.innerHTML=''; wrap.style.display='none'; return; }
+  wrap.style.display='flex';
+  sel.innerHTML='<option value="">주문과 연결하지 않음</option>'+list.map(o=>`<option value="${o._id}">${mrpEsc(o.soNo||'')} · ${mrpEsc(o.customer||'')} · 잔량 ${mrpN(soRemain(o))} / ${mrpN(o.qty)} · 납기 ${o.dueDate||'—'} · 예약 ${mrpN(soReservedOf(o))}</option>`).join('');
+  if(cur && list.some(o=>o._id===cur)) sel.value=cur;
+  else if(dn){ const m=list.find(o=>poNorm(o.customer)===dn); if(m){ sel.value=m._id; mrpOnOutSoChange(true); return; } }
+  mrpOutSoHint();
+}
+function mrpOutSoHint(auto){
+  const sel=document.getElementById('out-so'), h=document.getElementById('out-so-hint'); if(!sel||!h) return;
+  const o=getSalesOrders().find(x=>x._id===sel.value);
+  h.innerHTML=o?`출고하면 주문 잔량·예약이 줄어듭니다${auto?' <span style="color:var(--amber)">(출고처로 자동 선택)</span>':''}`:`<span style="color:var(--text3)">가용재고(예약 제외) ${mrpN(mrpFreeStockFor(document.getElementById('out-item').value,''))}</span>`;
+}
+function mrpOnOutSoChange(auto){
+  const sel=document.getElementById('out-so'); const o=getSalesOrders().find(x=>x._id===sel.value);
+  if(o){
+    const destEl=document.getElementById('out-dest'), qEl=document.getElementById('out-qty'), odEl=document.getElementById('out-orderdate');
+    if(!destEl.value.trim() && o.customer){ destEl.value=o.customer; try{ const c=getCustomer(o.customer); if(c) destEl._custData=c; }catch(e){} }
+    if(!qEl.value) qEl.value=soRemain(o);
+    if(odEl && !odEl.value && o.orderDate) odEl.value=o.orderDate;
+    try{ calcAmount('out'); checkOutLastHistory(); }catch(e){}
+  }
+  mrpOutSoHint(auto===true);
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  const ii=document.getElementById('in-item'), oi=document.getElementById('out-item'), od=document.getElementById('out-dest');
+  /* 기존 onchange(단가·공급업체 초기화)가 끝난 뒤 실행되도록 다음 틱에 처리 */
+  if(ii) ii.addEventListener('change',()=>setTimeout(()=>mrpFillInPo(true),0));
+  if(oi) oi.addEventListener('change',()=>setTimeout(()=>mrpFillOutSo(true),0));
+  if(od){ const f=()=>setTimeout(()=>{ const sel=document.getElementById('out-so'); if(sel && !sel.value) mrpFillOutSo(false); },200);
+    od.addEventListener('change',f); od.addEventListener('blur',f); }
+});
+
+/* ── 판매주문 ── */
+function soNextNo(date){
+  const prefix='SO'+String(date||TODAY).replace(/-/g,'').slice(2)+'-';
+  let max=0; getSalesOrders().forEach(o=>{ if(o.soNo&&o.soNo.startsWith(prefix)){ const n=parseInt(o.soNo.slice(prefix.length))||0; if(n>max) max=n; } });
+  return prefix+String(max+1).padStart(3,'0');
+}
+function renderSalesOrders(){
+  const tb=document.getElementById('so-body'); if(!tb) return;
+  const err=document.getElementById('so-error');
+  if(err) err.innerHTML=window._salesOrdersError?`<div class="alert-banner alert-danger" style="margin-bottom:12px;font-size:12px;">⚠ 판매주문을 읽지 못했습니다: ${mrpEsc(window._salesOrdersError)}<br>Firebase 콘솔 → Firestore → 규칙에서 <code>salesOrders</code> 컬렉션 읽기/쓰기를 로그인 사용자에게 허용해 주세요.</div>`:'';
+  const all=getSalesOrders();
+  const q=(document.getElementById('so-search').value||'').trim().toLowerCase();
+  const st=document.getElementById('so-status').value;
+  const shortOf=o=>Math.max(0,soRemain(o)-soReservedOf(o));
+  const open=all.filter(o=>soRemain(o)>0);
+  const wk=dsAddDays(TODAY,7);
+  document.getElementById('so-m-open').textContent=open.length;
+  document.getElementById('so-m-open-s').textContent=`잔량 ${mrpN(open.reduce((a,o)=>a+soRemain(o),0))}`;
+  document.getElementById('so-m-res').textContent=mrpN(open.reduce((a,o)=>a+soReservedOf(o),0));
+  const shorts=open.filter(o=>o.reserve!==false&&shortOf(o)>0);
+  document.getElementById('so-m-short').textContent=shorts.length;
+  document.getElementById('so-m-short-s').textContent=shorts.length?`부족 ${mrpN(shorts.reduce((a,o)=>a+shortOf(o),0))}`:'예약 못 한 수량 없음';
+  document.getElementById('so-m-week').textContent=open.filter(o=>(o.dueDate||'')<=wk).length;
+  const list=all.filter(o=>{
+    if(st==='__open'&&!(soRemain(o)>0)) return false;
+    if(st==='__short'&&!(soRemain(o)>0&&o.reserve!==false&&shortOf(o)>0)) return false;
+    if(st&&st[0]!=='_'&&o.status!==st) return false;
+    if(q&&!textMatch(q,[o.soNo,o.customer,o.custPo,o.note,...itemFields(o.itemName)])) return false;
+    return true;
+  }).sort((a,b)=>((soRemain(b)>0)-(soRemain(a)>0))||(a.dueDate||'9999').localeCompare(b.dueDate||'9999')||(b.orderDate||'').localeCompare(a.orderDate||''));
+  const SB={'접수':'badge-blue','부분출고':'badge-purple','출고완료':'badge-green','취소':'badge-red'};
+  tb.innerHTML=list.length?list.map(o=>{
+    const it=getItem(o.itemName), u=it?.unit||'';
+    const rem=soRemain(o), res=soReservedOf(o), sh=o.reserve===false?0:Math.max(0,rem-res);
+    const late=rem>0&&o.dueDate&&o.dueDate<TODAY;
+    const id=o._id;
+    return `<tr style="${late?'background:var(--red-bg);':''}${SO_CLOSED.includes(o.status)?'color:var(--text3);':''}">
+      <td>${o.orderDate||'—'}<div class="mono" style="font-size:10px;color:var(--text3)">${mrpEsc(o.soNo||'')}${o.custPo?' · '+mrpEsc(o.custPo):''}</div></td>
+      <td style="font-weight:500">${mrpEsc(o.customer||'—')}</td>
+      <td class="mono" style="font-size:11px;color:var(--text2)">${mrpEsc(lgCodeOf(o.itemName,o.code))}</td>
+      <td style="font-weight:500">${mrpEsc(o.itemName)}</td>
+      <td style="font-weight:600">${mrpN(o.qty)}</td>
+      <td style="color:var(--green)">${o.shippedQty?mrpN(o.shippedQty):'—'}</td>
+      <td style="font-weight:700;color:${rem?'var(--blue)':'var(--text3)'}">${mrpN(rem)}</td>
+      <td>${o.reserve===false?'<span class="badge" style="background:var(--surface2);color:var(--text3)">예약 안 함</span>':rem?`<span style="color:var(--purple);font-weight:600">${mrpN(res)}</span>`:'—'}</td>
+      <td>${sh?`<strong style="color:var(--red)">${mrpN(sh)}${u}</strong>`:'—'}</td>
+      <td style="color:${late?'var(--red)':'inherit'}">${o.dueDate||'—'}${late?' ⚠':''}</td>
+      <td><span class="badge ${SB[o.status]||'badge-blue'}">${mrpEsc(o.status||'접수')}</span></td>
+      <td><div style="display:flex;gap:3px;flex-wrap:wrap;">
+        ${rem?`<button class="btn btn-primary btn-sm" onclick="soShip('${id}')">출고 처리</button>`:''}
+        ${sh?`<button class="btn btn-info btn-sm" data-n="${mrpEsc(o.itemName)}" onclick="goOrderRegister(this.dataset.n,${mrpRoundLot(it||{},sh)})" title="부족분 발주 등록">부족분 발주</button>`:''}
+        ${rem?`<button class="btn btn-secondary btn-sm" onclick="soToggleReserve('${id}')">${o.reserve===false?'예약 켜기':'예약 끄기'}</button>`:''}
+        <button class="btn btn-secondary btn-sm" onclick="openSoModal('${id}')">수정</button>
+        ${o.status!=='취소'&&rem?`<button class="btn btn-secondary btn-sm" onclick="soCancel('${id}')">취소</button>`:''}
+        <button class="btn btn-danger btn-sm" onclick="soDelete('${id}')">삭제</button>
+      </div></td></tr>`;
+  }).join(''):`<tr><td colspan="12"><div class="empty">${all.length?'조건에 맞는 주문이 없습니다':'등록된 판매주문이 없습니다. [＋ 판매주문 등록]으로 시작하세요.'}</div></td></tr>`;
+}
+function openSoModal(editId){
+  if(!isOrderAdmin()){ showToast('⚠ 권한이 없습니다.'); return; }
+  const sel=document.getElementById('so-item');
+  sel.innerHTML='<option value="">품목 선택</option>'+getItems().map(i=>`<option value="${mrpEsc(i.name)}">${mrpEsc(i.code)} — ${mrpEsc(i.name)}</option>`).join('');
+  const dl=document.getElementById('so-customer-list');
+  if(dl) dl.innerHTML=getCustomers().map(c=>`<option value="${mrpEsc(c.name)}">`).join('');
+  ['so-edit-id','so-item-search','so-customer','so-qty','so-price','so-custpo','so-note','so-duedate'].forEach(id=>document.getElementById(id).value='');
+  sel.value='';
+  document.getElementById('so-orderdate').value=TODAY;
+  document.getElementById('so-reserve').checked=true;
+  document.getElementById('so-price')._userEdited=false;
+  document.getElementById('so-price').oninput=function(){ this._userEdited=true; };
+  document.getElementById('so-modal-title').textContent='판매주문 등록';
+  if(editId){
+    const o=getSalesOrders().find(x=>x._id===editId);
+    if(o){
+      document.getElementById('so-modal-title').textContent='판매주문 수정 '+(o.soNo||'');
+      document.getElementById('so-edit-id').value=editId;
+      sel.value=o.itemName; const it=getItem(o.itemName);
+      document.getElementById('so-item-search').value=it?`${it.code} — ${it.name}`:o.itemName;
+      document.getElementById('so-customer').value=o.customer||'';
+      document.getElementById('so-qty').value=o.qty||'';
+      document.getElementById('so-price').value=o.price||''; document.getElementById('so-price')._userEdited=true;
+      document.getElementById('so-custpo').value=o.custPo||'';
+      document.getElementById('so-orderdate').value=o.orderDate||TODAY;
+      document.getElementById('so-duedate').value=o.dueDate||'';
+      document.getElementById('so-reserve').checked=o.reserve!==false;
+      document.getElementById('so-note').value=o.note||'';
+    }
+  }
+  soCheckAvail();
+  document.getElementById('so-modal').classList.add('open');
+}
+function closeSoModal(){ document.getElementById('so-modal').classList.remove('open'); }
+function soOnItemChange(){
+  const name=document.getElementById('so-item').value, cust=document.getElementById('so-customer').value.trim();
+  const pr=document.getElementById('so-price');
+  if(name && cust && !pr._userEdited){ try{ const pp=getPartnerPrice(name, cust, '매출', document.getElementById('so-orderdate').value||TODAY); pr.value=pp&&pp.price?pp.price:''; }catch(e){} }
+  soCheckAvail();
+}
+function soCheckAvail(){
+  const box=document.getElementById('so-avail'); if(!box) return;
+  const name=document.getElementById('so-item').value; const it=getItem(name);
+  if(!it){ box.innerHTML='<span style="color:var(--text3)">품목을 고르면 예약 가능 수량을 보여줍니다.</span>'; return; }
+  const editId=document.getElementById('so-edit-id').value;
+  const qty=parseInt(document.getElementById('so-qty').value)||0;
+  const due=document.getElementById('so-duedate').value||'9999';
+  const reserve=document.getElementById('so-reserve').checked;
+  const u=it.unit||'', stock=Number(it.stock)||0;
+  /* 이 주문보다 납기가 빠른(같으면 먼저 등록된) 예약 주문이 먼저 가져감 */
+  const ahead=getSalesOrders().filter(o=>o._id!==editId&&o.itemName===name&&o.reserve!==false&&soRemain(o)>0&&((o.dueDate||'9999')<=due)).reduce((a,o)=>a+soRemain(o),0);
+  const canRes=Math.max(0,Math.min(qty,stock-ahead));
+  const short=Math.max(0,qty-canRes);
+  const po=getPendingOrderQty(name);
+  box.innerHTML=`현재고 <strong>${mrpN(stock)}${u}</strong> · 앞선 예약 ${mrpN(ahead)} · 발주 잔량 ${mrpN(po)}<br>`+
+    (!qty?'<span style="color:var(--text3)">수량을 입력하세요.</span>':!reserve?'<span style="color:var(--text2)">예약하지 않음 — 수요(납기일 출고)로만 계산합니다.</span>':
+    short?`<span style="color:var(--red);font-weight:600">예약 가능 ${mrpN(canRes)}${u} · 부족 ${mrpN(short)}${u}</span> — 저장 후 [부족분 발주]나 MRP 실행으로 발주를 만드세요.${due!=='9999'&&po?` (발주 잔량 ${mrpN(po)}이 납기 전에 들어오면 해소)`:''}`:
+    `<span style="color:var(--green);font-weight:600">✓ ${mrpN(qty)}${u} 전량 예약 가능</span> (예약 후 가용 ${mrpN(stock-ahead-qty)})`);
+}
+async function saveSo(){
+  const itemName=document.getElementById('so-item').value;
+  const customer=document.getElementById('so-customer').value.trim();
+  const qty=parseInt(document.getElementById('so-qty').value)||0;
+  const price=parseFloat(document.getElementById('so-price').value)||0;
+  const orderDate=document.getElementById('so-orderdate').value;
+  const dueDate=document.getElementById('so-duedate').value;
+  if(!itemName||!customer||qty<=0||!orderDate||!dueDate){ showToast('⚠ 품목·고객·수량·주문일·납기는 필수입니다.'); return; }
+  const editId=document.getElementById('so-edit-id').value;
+  const cur=editId?getSalesOrders().find(o=>o._id===editId):null;
+  const shipped=cur?(Number(cur.shippedQty)||0):0;
+  const obj={itemName, code:getItem(itemName)?.code||'', customer, qty, price, amount:qty*price, orderDate, dueDate,
+    reserve:document.getElementById('so-reserve').checked, custPo:document.getElementById('so-custpo').value.trim(),
+    note:document.getElementById('so-note').value.trim()};
+  if(cur){ obj.status=cur.status==='취소'?'취소':shipped>=qty?'출고완료':shipped>0?'부분출고':'접수'; obj.updatedBy=getCurrentUserLabel(); }
+  else { obj.soNo=soNextNo(orderDate); obj.status='접수'; obj.shippedQty=0; obj.shipments=[]; obj.createdBy=getCurrentUserLabel(); }
+  await withSync(async()=>{ if(cur) await window._db_updateSalesOrder(editId,obj); else await window._db_addSalesOrder(obj); });
+  closeSoModal();
+  showToast(cur?'✓ 판매주문을 수정했습니다':`✓ 판매주문 ${obj.soNo} 등록`);
+}
+function soShip(id){
+  const o=getSalesOrders().find(x=>x._id===id); if(!o) return;
+  showTab('out');
+  setTimeout(()=>{
+    clearForm('out');
+    inoutComboSelect('out', o.itemName);
+    setTimeout(()=>{
+      const destEl=document.getElementById('out-dest'); destEl.value=o.customer||'';
+      try{ const c=getCustomer(o.customer); if(c) destEl._custData=c; }catch(e){}
+      document.getElementById('out-qty').value=soRemain(o);
+      const odEl=document.getElementById('out-orderdate'); if(odEl && o.orderDate) odEl.value=o.orderDate;
+      mrpFillOutSo(true);
+      const sel=document.getElementById('out-so'); sel.value=id; mrpOutSoHint();
+      try{ calcAmount('out'); checkOutLastHistory(); }catch(e){}
+      document.getElementById('out-qty').focus();
+    },60);
+  },120);
+}
+async function soToggleReserve(id){
+  const o=getSalesOrders().find(x=>x._id===id); if(!o) return;
+  await withSync(async()=>{ await window._db_updateSalesOrder(id,{reserve:o.reserve===false}); });
+  showToast(o.reserve===false?'✓ 재고 예약을 켰습니다':'재고 예약을 껐습니다');
+}
+async function soCancel(id){
+  const o=getSalesOrders().find(x=>x._id===id); if(!o) return;
+  if(!confirm(`${o.soNo||''} ${o.customer} · ${o.itemName} 주문을 취소합니다.\n예약된 재고가 풀립니다.`)) return;
+  await withSync(async()=>{ await window._db_updateSalesOrder(id,{status:'취소', canceledBy:getCurrentUserLabel(), canceledAt:TODAY}); });
+  showToast('주문을 취소했습니다');
+}
+async function soDelete(id){
+  const o=getSalesOrders().find(x=>x._id===id); if(!o) return;
+  if(!confirm(`판매주문 ${o.soNo||''}을(를) 삭제할까요?${o.shippedQty?`\n\n이미 출고된 ${mrpN(o.shippedQty)}개의 출고 이력은 그대로 남습니다.`:''}`)) return;
+  await withSync(async()=>{ await window._db_deleteSalesOrder(id); });
+  showToast('삭제했습니다');
+}
+
+/* ── 안전재고 미달 자동 알림 / 자동 발주 ── */
+function mrpAutoQtyFor(item){
+  const safe=Number(item.safe)||0, lt=parseInt(item.leadtime)||0;
+  const net=(Number(item.stock)||0)+getPendingOrderQty(item.name)-getSoDemand(item.name);
+  const avg=typeof dsAvgDaily==='function'?dsAvgDaily(item.name):0;
+  const target=safe+avg*(lt+(Number(mrpSettings.cover)||0));
+  return mrpRoundLot(item, Math.max(target-net, safe-net));
+}
+function mrpSafetyLows(){
+  return getItems().filter(i=>(Number(i.safe)||0)>0).map(i=>{
+    const stock=Number(i.stock)||0, res=getReservedQty(i.name), avail=stock-res, open=getPendingOrderQty(i.name), so=getSoDemand(i.name);
+    const net=stock+open-so, safe=Number(i.safe)||0;
+    return {item:i, stock, res, avail, open, so, net, safe, needAuto:net<safe, qty:mrpAutoQtyFor(i)};
+  }).filter(x=>x.avail<x.safe||x.needAuto);
+}
+let _mrpAutoTimer=null, _mrpAutoBusy=false, _mrpLastAuto={notified:[], created:[], at:null};
+function mrpScheduleAutoCheck(ms){
+  _soAllocCache=null; _mrpDataVer++;
+  clearTimeout(_mrpAutoTimer); _mrpAutoTimer=setTimeout(mrpAutoCheck, ms||4000);
+}
+async function mrpAutoCheck(){
+  if(_mrpAutoBusy) return;
+  if(!(window._auth&&window._auth.currentUser)) return;
+  if(!window._items||!window._orders||!window._forecast||!window._salesOrders) return;   /* 모두 읽힌 뒤에만 */
+  if(!getItems().length) return;
+  await mrpLoadSettings();
+  const S=mrpSettings;
+  if(!S.autoNotify && !S.autoOrder){ if(activeTab==='stockalert') mrpRenderAutoStatus(); return; }
+  _mrpAutoBusy=true;
+  try{
+    const lows=mrpSafetyLows();
+    const created=[];
+    if(S.autoOrder && isOrderAdmin() && window._db_createAutoOrderOnce){
+      const poOf=mrpPoNoFactory(TODAY);
+      for(const x of lows.filter(x=>x.needAuto&&x.qty>0)){
+        const i=x.item, code=String(i.code||i.name).replace(/[^A-Za-z0-9_-]/g,'_').slice(0,80);
+        const id=`auto-${TODAY}-${code}`;
+        const supplier=mrpGuessSupplier(i.name)||'미정', price=mrpGuessPrice(i.name, supplier), lt=parseInt(i.leadtime)||0;
+        try{
+          const made=await window._db_createAutoOrderOnce(id,{itemName:i.name, supplier, qty:x.qty, price, amount:x.qty*price,
+            orderDate:TODAY, dueDate:lt?dsAddDays(TODAY,lt):'', status:'발주요청', receivedQty:0, poNo:poOf(supplier), orderer:'자동발주',
+            note:`자동발주: 안전재고 ${mrpN(x.safe)} 미달 (현재고 ${mrpN(x.stock)} + 발주잔량 ${mrpN(x.open)} − 판매주문 ${mrpN(x.so)} = ${mrpN(x.net)})`,
+            source:'auto', createdBy:'자동발주 · '+getCurrentUserLabel()});
+          if(made) created.push({name:i.name, qty:x.qty, unit:i.unit||''});
+        }catch(e){ console.warn('[자동발주] 실패', i.name, e); }
+      }
+    }
+    let fresh=[];
+    if(S.autoNotify){
+      const key='mrpNotified:'+TODAY; let seen=[];
+      try{ seen=JSON.parse(localStorage.getItem(key)||'[]'); }catch(e){}
+      fresh=lows.filter(x=>x.avail<x.safe && !seen.includes(x.item.name));
+      if(fresh.length){ try{ localStorage.setItem(key, JSON.stringify([...seen,...fresh.map(x=>x.item.name)])); }catch(e){} }
+    }
+    if(fresh.length || created.length){
+      _mrpLastAuto={notified:fresh.map(x=>x.item.name), created, at:new Date()};
+      mrpShowNotice(fresh, created);
+    }
+  } finally { _mrpAutoBusy=false; }
+  if(activeTab==='stockalert') mrpRenderAutoStatus();
+}
+function mrpShowNotice(fresh, created){
+  const el=document.getElementById('mrp-notice'); if(!el) return;
+  const lines=[];
+  fresh.slice(0,12).forEach(x=>lines.push(`• <strong>${mrpEsc(x.item.name)}</strong> 가용 ${mrpN(x.avail)} / 안전 ${mrpN(x.safe)}${x.open?` <span style="color:var(--blue)">(발주잔량 ${mrpN(x.open)})</span>`:''}`));
+  if(fresh.length>12) lines.push(`… 외 ${fresh.length-12}개`);
+  el.innerHTML=`<div class="mn-title">🔔 ${fresh.length?`안전재고 미달 ${fresh.length}개 품목`:''}${fresh.length&&created.length?' · ':''}${created.length?`자동 발주요청 ${created.length}건 생성`:''}</div>
+    <div class="mn-list">${lines.join('<br>')}${created.length?`<div style="margin-top:6px;color:var(--text2)">🤖 ${created.map(c=>mrpEsc(c.name)+' '+mrpN(c.qty)+mrpEsc(c.unit)).join(', ')}</div>`:''}</div>
+    <div style="display:flex;gap:6px;justify-content:flex-end;">
+      ${created.length?`<button class="btn btn-secondary btn-sm" onclick="document.getElementById('mrp-notice').style.display='none';showTab('orders')">발주 관리</button>`:''}
+      <button class="btn btn-primary btn-sm" onclick="document.getElementById('mrp-notice').style.display='none';showTab('stockalert')">재고 부족 알림 보기</button>
+      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('mrp-notice').style.display='none'">닫기</button>
+    </div>`;
+  el.style.display='block';
+  if('Notification' in window && Notification.permission==='granted'){
+    try{ new Notification('[변경ERP] 재고 알림', {body:(fresh.length?`안전재고 미달 ${fresh.length}개: `+fresh.slice(0,4).map(x=>x.item.name).join(', '):'')+(created.length?`\n자동 발주요청 ${created.length}건 생성`:''), tag:'mrp-'+TODAY}); }catch(e){}
+  }
+}
+function mrpRenderAutoStatus(){
+  const el=document.getElementById('stockalert-auto-status'); if(!el) return;
+  const S=mrpSettings;
+  const autos=getOrders().filter(o=>o.source==='auto'&&o.status==='발주요청');
+  el.innerHTML=`<span class="badge ${S.autoNotify?'badge-green':''}" style="${S.autoNotify?'':'background:var(--surface2);color:var(--text3)'}">자동 알림 ${S.autoNotify?'켬':'끔'}</span>
+    <span class="badge ${S.autoOrder?'badge-green':''}" style="${S.autoOrder?'':'background:var(--surface2);color:var(--text3)'}">자동 발주요청 ${S.autoOrder?'켬':'끔'}</span>
+    ${autos.length?`<span class="badge badge-red" style="cursor:pointer" onclick="showTab('orders');document.getElementById('ord-status').value='발주요청';renderOrders()">확정 대기 자동발주 ${autos.length}건</span>`:''}
+    <a href="#" onclick="event.preventDefault();showTab('mrp')" style="font-size:11px;margin-left:6px;">설정 바꾸기 →</a>`;
+}
+</script>
+
 </body>
 </html>
 
