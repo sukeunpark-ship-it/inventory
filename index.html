@@ -977,7 +977,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
       <div class="tab-content" id="tab-inventory">
         <div class="searchbar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <input class="form-control" type="text" placeholder="품목명·코드·Maker 검색..." id="inv-search" oninput="renderInventory()" style="flex:1;min-width:160px;">
-          <select class="form-control" id="inv-maker" onchange="renderInventory()" style="width:160px;"><option value="">전체 Maker</option></select>
+          <input class="form-control" type="text" id="inv-maker" list="inv-maker-list" placeholder="전체 Maker" autocomplete="off" oninput="renderInventory()" onchange="renderInventory()" style="width:160px;"><datalist id="inv-maker-list"></datalist>
         </div>
         <div class="card card-table"><table><thead><tr>
           <th class="th-sort" onclick="toggleSort('inv','code',renderInventory)">품목코드<span class="sort-arrow" id="sort-inv-code"></span></th>
@@ -1119,10 +1119,10 @@ textarea.form-control{min-height:64px;resize:vertical;}
       <div class="tab-content" id="tab-history">
         <div class="searchbar">
           <input class="form-control" type="text" placeholder="품목명·코드·거래처·Maker 검색..." id="hist-search" oninput="renderHistory()">
-          <select class="form-control" id="hist-item-code" onchange="renderHistory()" style="width:170px;"><option value="">전체 품목코드</option></select>
+          <input class="form-control" type="text" id="hist-item-code" list="hist-item-code-list" placeholder="전체 품목코드" autocomplete="off" oninput="renderHistory()" onchange="renderHistory()" style="width:170px;"><datalist id="hist-item-code-list"></datalist>
           <select class="form-control" id="hist-type" onchange="renderHistory()" style="width:110px;"><option value="">전체 유형</option><option value="in">입고</option><option value="out">출고</option></select>
-          <select class="form-control" id="hist-partner" onchange="renderHistory()" style="width:130px;"><option value="">전체 거래처</option></select>
-          <select class="form-control" id="hist-maker" onchange="renderHistory()" style="width:140px;"><option value="">전체 Maker</option></select>
+          <input class="form-control" type="text" id="hist-partner" list="hist-partner-list" placeholder="전체 거래처" autocomplete="off" oninput="renderHistory()" onchange="renderHistory()" style="width:130px;"><datalist id="hist-partner-list"></datalist>
+          <input class="form-control" type="text" id="hist-maker" list="hist-maker-list" placeholder="전체 Maker" autocomplete="off" oninput="renderHistory()" onchange="renderHistory()" style="width:140px;"><datalist id="hist-maker-list"></datalist>
           <select class="form-control" id="hist-period" onchange="onPeriodChange()" style="width:120px;">
             <option value="today">오늘</option>
             <option value="7">최근 7일</option>
@@ -1305,13 +1305,9 @@ textarea.form-control{min-height:64px;resize:vertical;}
       <div class="tab-content" id="tab-chart">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
           <span style="font-size:12px;font-weight:600;color:var(--text2);">Maker</span>
-          <select class="form-control" id="chart-global-maker" onchange="renderChartMetrics();renderCharts();" style="width:160px;font-size:12px;">
-            <option value="">전체 Maker</option>
-          </select>
+          <input class="form-control" type="text" id="chart-global-maker" list="chart-global-maker-list" placeholder="전체 Maker" autocomplete="off" oninput="renderChartMetrics();renderCharts();" onchange="renderChartMetrics();renderCharts();" style="width:160px;font-size:12px;"><datalist id="chart-global-maker-list"></datalist>
           <span style="font-size:12px;font-weight:600;color:var(--text2);">품목코드</span>
-          <select class="form-control" id="chart-global-code" onchange="renderChartMetrics();renderCharts();" style="width:200px;font-size:12px;">
-            <option value="">전체 품목코드</option>
-          </select>
+          <input class="form-control" type="text" id="chart-global-code" list="chart-global-code-list" placeholder="전체 품목코드" autocomplete="off" oninput="renderChartMetrics();renderCharts();" onchange="renderChartMetrics();renderCharts();" style="width:200px;font-size:12px;"><datalist id="chart-global-code-list"></datalist>
           <span style="font-size:11px;color:var(--text3);">선택한 Maker·품목코드 기준으로 아래 모든 차트가 표시됩니다.</span>
         </div>
         <div class="card">
@@ -1430,9 +1426,8 @@ textarea.form-control{min-height:64px;resize:vertical;}
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
           <div class="searchbar" style="margin-bottom:0;flex:1;margin-right:12px;">
             <input class="form-control" type="text" placeholder="품목명·코드·Maker·출고처 검색..." id="fc-search" oninput="renderForecast()">
-            <select class="form-control" id="fc-item-filter" onchange="renderForecast()" style="width:180px;">
-              <option value="">전체 품목</option>
-            </select>
+            <input class="form-control" type="text" id="fc-item-filter" list="fc-item-filter-list" placeholder="전체 품목" autocomplete="off" oninput="renderForecast()" onchange="renderForecast()" style="width:180px;">
+            <datalist id="fc-item-filter-list"></datalist>
           </div>
           <button class="btn btn-primary" onclick="openForecastModal()">＋ 예상 출고 등록</button>
         </div>
@@ -1582,7 +1577,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
             <button type="button" data-g="part" onclick="setVolPlanGroup('part')">부품별</button>
             <button type="button" data-g="cat" onclick="setVolPlanGroup('cat')">카테고리별</button>
           </div>
-          <select class="form-control" id="vp-cat" onchange="renderVolPlan()" style="width:200px;"><option value="">전체 카테고리</option></select>
+          <input class="form-control" type="text" id="vp-cat" list="vp-cat-list" placeholder="전체 카테고리" autocomplete="off" oninput="renderVolPlan()" onchange="renderVolPlan()" style="width:200px;"><datalist id="vp-cat-list"></datalist>
           <input class="form-control" type="text" id="vp-search" placeholder="업체·품목코드·Spec 검색..." oninput="renderVolPlan()" style="width:200px;">
           <span id="vp-save-state" style="font-size:11px;color:var(--text3);"></span>
           <span style="flex:1"></span>
@@ -1616,9 +1611,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
           </select>
           <span id="profit-range-info" style="font-size:11px;color:var(--text3);"></span>
           <span style="font-size:12px;font-weight:600;color:var(--text2);margin-left:8px;">Maker</span>
-          <select class="form-control" id="profit-global-maker" onchange="renderProfit();renderProfitChart();renderSalesChart();" style="width:160px;font-size:12px;">
-            <option value="">전체 Maker</option>
-          </select>
+          <input class="form-control" type="text" id="profit-global-maker" list="profit-global-maker-list" placeholder="전체 Maker" autocomplete="off" oninput="renderProfit();renderProfitChart();renderSalesChart();" onchange="renderProfit();renderProfitChart();renderSalesChart();" style="width:160px;font-size:12px;"><datalist id="profit-global-maker-list"></datalist>
           <span id="profit-date-box" style="display:none;align-items:center;gap:8px;">
             <input class="form-control" type="date" id="profit-date-from" onchange="renderProfit();renderProfitChart();renderSalesChart();" style="width:150px;">
             <span style="font-size:13px;color:var(--text2);">~</span>
@@ -1767,12 +1760,8 @@ textarea.form-control{min-height:64px;resize:vertical;}
         </div>
         <div class="searchbar">
           <input class="form-control" type="text" placeholder="품목명·코드·Maker·거래처 검색..." id="price-search" oninput="renderPrices()">
-          <select class="form-control" id="price-partner" onchange="renderPrices()" style="width:180px;">
-            <option value="">전체 거래처</option>
-          </select>
-          <select class="form-control" id="price-item-code" onchange="renderPrices()" style="width:170px;">
-            <option value="">전체 품목코드</option>
-          </select>
+          <input class="form-control" type="text" id="price-partner" list="price-partner-list" placeholder="전체 거래처" autocomplete="off" oninput="renderPrices()" onchange="renderPrices()" style="width:180px;"><datalist id="price-partner-list"></datalist>
+          <input class="form-control" type="text" id="price-item-code" list="price-item-code-list" placeholder="전체 품목코드" autocomplete="off" oninput="renderPrices()" onchange="renderPrices()" style="width:170px;"><datalist id="price-item-code-list"></datalist>
           <select class="form-control" id="price-type" onchange="renderPrices()" style="width:130px;">
             <option value="">전체</option><option value="매입">매입(입고)</option><option value="매출">매출(출고)</option>
           </select>
@@ -1799,9 +1788,8 @@ textarea.form-control{min-height:64px;resize:vertical;}
       <div class="tab-content" id="tab-pricehistory">
         <div class="searchbar">
           <input class="form-control" type="text" placeholder="품목명·코드·Maker·거래처 검색..." id="ph-search" oninput="renderPriceHistory()">
-          <select class="form-control" id="ph-item" onchange="renderPriceHistory()" style="width:180px;">
-            <option value="">전체 품목</option>
-          </select>
+          <input class="form-control" type="text" id="ph-item" list="ph-item-list" placeholder="전체 품목" autocomplete="off" oninput="renderPriceHistory()" onchange="renderPriceHistory()" style="width:220px;">
+          <datalist id="ph-item-list"></datalist>
         </div>
         <div class="card card-table">
           <table><thead><tr><th>품목코드</th><th>품목명</th><th>거래처</th><th>이전 단가</th><th>변경 단가</th><th>적용일</th><th>변동률</th><th>변경 사유</th><th>변경자</th><th class="ph-admin-col" style="width:70px;display:none">관리</th></tr></thead>
@@ -1813,9 +1801,8 @@ textarea.form-control{min-height:64px;resize:vertical;}
       <div class="tab-content" id="tab-lgpricehistory">
         <div class="searchbar" style="flex-wrap:wrap;gap:8px;">
           <input class="form-control" type="text" placeholder="품목명·코드·Maker 검색..." id="lph-search" oninput="renderLgPriceHistoryTab()" style="flex:1;min-width:160px;">
-          <select class="form-control" id="lph-item" onchange="renderLgPriceHistoryTab()" style="width:200px;">
-            <option value="">전체 품목</option>
-          </select>
+          <input class="form-control" type="text" id="lph-item" list="lph-item-list" placeholder="전체 품목" autocomplete="off" oninput="renderLgPriceHistoryTab()" onchange="renderLgPriceHistoryTab()" style="width:220px;">
+          <datalist id="lph-item-list"></datalist>
           <button class="btn btn-secondary" onclick="seedLgPriceHistory()" title="이력이 없는 품목에 현재 LG인정가를 최초등록으로 일괄 기록">📥 최초등록 일괄 기록</button>
         </div>
         <div class="card card-table">
@@ -1832,15 +1819,14 @@ textarea.form-control{min-height:64px;resize:vertical;}
       <div class="tab-content" id="tab-buypricehistory">
         <div class="searchbar" style="flex-wrap:wrap;gap:8px;">
           <input class="form-control" type="text" placeholder="품목명·코드·Maker 검색..." id="bph-search" oninput="renderBuyPriceHistoryTab()" style="flex:1;min-width:160px;">
-          <select class="form-control" id="bph-item" onchange="renderBuyPriceHistoryTab()" style="width:200px;">
-            <option value="">전체 품목</option>
-          </select>
+          <input class="form-control" type="text" id="bph-item" list="bph-item-list" placeholder="전체 품목" autocomplete="off" oninput="renderBuyPriceHistoryTab()" onchange="renderBuyPriceHistoryTab()" style="width:220px;">
+          <datalist id="bph-item-list"></datalist>
           <button class="btn btn-secondary" onclick="seedBuyPriceHistory()" title="이력이 없는 품목에 현재 입고단가를 최초등록으로 일괄 기록">📥 최초등록 일괄 기록</button>
         </div>
         <div class="card card-table">
           <table><thead><tr>
             <th>품목코드</th><th>품목명</th><th>Maker</th>
-            <th>이전 단가</th><th>변경 단가</th><th>적용일</th><th>변동률</th><th>변경 사유</th><th>변경자</th>
+            <th>이전 단가</th><th>변경 단가</th><th>적용일</th><th>변경일</th><th>변동률</th><th>변경 사유</th><th>변경자</th>
             <th class="bph-admin-col" style="width:70px;display:none">관리</th>
           </tr></thead>
           <tbody id="bph-tab-body"></tbody></table>
@@ -2285,7 +2271,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
     <div class="modal-title" id="order-modal-title">발주 등록</div>
     <div class="form-grid">
       <div class="form-group"><label class="form-label">품목 선택 *</label><div class="inout-combo-wrap"><input type="text" class="form-control" id="om-item-search" placeholder="코드·품목명·Maker 검색..." autocomplete="off" oninput="inoutComboFilter('om',this.value)" onfocus="inoutComboOpen('om')" onkeydown="inoutComboKey(event,'om')" onblur="setTimeout(()=>{const d=document.getElementById('om-item-dropdown');if(d)d.classList.remove('open');},150)"><div class="inout-combo-dropdown" id="om-item-dropdown"></div></div><select id="om-item" style="display:none"></select></div>
-      <div class="form-group"><label class="form-label">공급업체 *</label><input class="form-control" type="text" id="om-supplier" placeholder="공급업체명" onchange="poFillEmail()" onblur="poFillEmail()"></div>
+      <div class="form-group"><label class="form-label">공급업체 *</label><input class="form-control" type="text" id="om-supplier" list="om-supplier-list" placeholder="공급업체명" autocomplete="off" onchange="poFillEmail()" onblur="poFillEmail()"><datalist id="om-supplier-list"></datalist></div>
     </div>
     <div class="form-grid">
       <div class="form-group"><label class="form-label">발주 수량 *</label><input class="form-control" type="number" id="om-qty" min="1" placeholder="0" oninput="calcOrderAmount()"></div>
@@ -2510,6 +2496,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
     <input type="hidden" id="pm-endmonth">
     <input type="hidden" id="pm-edit-id">
     <input type="hidden" id="pm-old-price">
+    <input type="hidden" id="pm-old-currency">
     <input type="hidden" id="pm-old-applydate">
     <div class="modal-actions">
       <button class="btn btn-secondary" onclick="closePriceModal()">취소</button>
@@ -2522,7 +2509,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
 /* ── 프로그램 버전 & 새 버전 알림 ──
    GitHub에 새 index.html을 올리면 열려 있는 화면이 5분마다(그리고 창으로 돌아올 때) 확인해서
    상단에 '새 버전' 알림을 띄움 → [지금 적용]을 누르면 새 파일을 받아 바로 적용 (Ctrl+F5 불필요) */
-const APP_VERSION = '2026.11.25-7';
+const APP_VERSION = '2026.12.03-8';
 (function(){
   const lbl = document.getElementById('app-version-label');
   if(lbl) lbl.textContent = '버전 ' + APP_VERSION;
@@ -3059,14 +3046,16 @@ function calcAmount(prefix) {
           const lastPh = getPriceHistory()
             .filter(h=>h.itemName===itemName&&h.partner===partner&&h.changeDate)
             .sort((a,b)=>b.changeDate.localeCompare(a.changeDate))[0];
-          const fmtP  = p => p!=null&&p!=='' ? Number(p).toLocaleString()+'원' : '—';
+          const fmtP  = (p,cur) => { if(p==null||p==='') return '—'; const n=Number(p); if(cur==='USD'){ return '$'+n.toString(); } return n.toLocaleString()+'원'; };
           const fmtD  = d => d ? d.replace(/^20(\d{2})-(\d{2})-(\d{2})$/, '$1$2$3') : '';
-          const outPart = lastOut ? `최근출고등록 ${fmtP(lastOut.price)}(${fmtD(lastOut.date)})` : `최근출고등록 —`;
-          const phPart  = lastPh  ? `단가변경등록 ${fmtP(lastPh.newPrice)}(${fmtD(lastPh.changeDate)})` : (pp ? `단가변경등록 ${fmtP(pp.price)}(${fmtD(pp.applyDate)})` : `단가변경등록 —`);
+          const outCur = lastOut?.currency||'KRW';
+          const regCur = pp.currency||'KRW';
+          const outPart = lastOut ? `최근출고등록 ${fmtP(lastOut.price,outCur)}(${fmtD(lastOut.date)})` : `최근출고등록 —`;
+          const phPart  = lastPh  ? `단가변경등록 ${fmtP(lastPh.newPrice,regCur)}(${fmtD(lastPh.changeDate)})` : (pp ? `단가변경등록 ${fmtP(pp.price,regCur)}(${fmtD(pp.applyDate)})` : `단가변경등록 —`);
           hintEl.textContent = `${outPart}, ${phPart}`;
           hintEl.style.color = '#e53e3e';
         } else {
-          hintEl.textContent = `📅 ${pp.partner} 단가 ${pp.currency==='USD'?'$'+pp.price.toLocaleString():pp.price.toLocaleString()+'원'} (적용일: ${pp.applyDate})`;
+          hintEl.textContent = `📅 ${pp.partner} 단가 ${pp.currency==='USD'?'$'+pp.price:pp.price.toLocaleString()+'원'} (적용일: ${pp.applyDate})`;
           hintEl.style.color = 'var(--blue)';
         }
       }
@@ -3097,7 +3086,7 @@ function calcAmount(prefix) {
   if(symEl) symEl.textContent = curr==='USD' ? '$' : '₩';
   const labelEl = document.getElementById(prefix+'-currency-label');
   if(labelEl) labelEl.textContent = curr==='USD' ? '($)' : '(₩)';
-  amountEl.textContent = curr==='USD' ? `$${amt.toLocaleString()}` : won(amt);
+  amountEl.textContent = curr==='USD' ? `$${amt}` : won(amt);
 }
 
 /* ── 표 정렬 (열 제목 클릭) ── */
@@ -3364,19 +3353,18 @@ function renderDashboard() {
 
 function renderInventory() {
   const q=document.getElementById('inv-search').value.toLowerCase();
-  const makerSel=document.getElementById('inv-maker');
-  const selMaker=makerSel?makerSel.value:'';
-  // Maker 드롭다운 자동 갱신
-  if(makerSel){
-    const curMaker=makerSel.value;
-    const makers=[...new Set(getItems().map(i=>(i.maker||'').trim()).filter(Boolean))].sort();
-    makerSel.innerHTML='<option value="">전체 Maker</option>';
-    makers.forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=m;if(m===curMaker)o.selected=true;makerSel.appendChild(o);});
-    makerSel.value=curMaker;
+  const selMaker=(document.getElementById('inv-maker')||{}).value||'';
+  // Maker datalist 자동 갱신
+  const dl_im=document.getElementById('inv-maker-list');
+  if(dl_im){
+    dl_im.innerHTML='';
+    [...new Set(getItems().map(i=>(i.maker||'').trim()).filter(Boolean))].sort().forEach(m=>{
+      dl_im.innerHTML+=`<option value="${m}">${m}</option>`;
+    });
   }
   let f=getItems().filter(i=>{
     if(q&&!textMatch(q,[i.name,i.code,i.maker,i.typeName])) return false;
-    if(selMaker&&(i.maker||'').trim()!==selMaker) return false;
+    if(selMaker&&(i.maker||'').trim()!==selMaker&&!(i.maker||'').trim().includes(selMaker)) return false;
     return true;
   });
   f=applySort('inv', f, invSortValue);
@@ -3623,7 +3611,7 @@ function vpFiltered() {
   const q = (document.getElementById('vp-search')||{}).value?.toLowerCase().trim() || '';
   const cat = (document.getElementById('vp-cat')||{}).value || '';
   return vpRowsList().filter(r => {
-    if(cat && (r.cat||'(미분류)') !== cat) return false;
+    if(cat && (r.cat||'(미분류)') !== cat && !(r.cat||'(미분류)').includes(cat)) return false;
     if(q && ![r.customer, r.code, r.spec, r.cat].some(v => String(v||'').toLowerCase().includes(q))) return false;
     return true;
   });
@@ -3633,9 +3621,12 @@ function renderVolPlan() {
   const V = window._vp, esc = _ptEsc;
   document.querySelectorAll('#tab-volplan .pt-seg button').forEach(b => b.classList.toggle('on', b.dataset.g === V.group));
   // 카테고리 목록
-  const csel = document.getElementById('vp-cat'), cur = csel.value;
-  const cats = [...new Set(vpRowsList().map(r => r.cat || '(미분류)'))].sort((a,b)=>a.localeCompare(b,'ko'));
-  csel.innerHTML = '<option value="">전체 카테고리</option>' + cats.map(c => `<option${c===cur?' selected':''}>${esc(c)}</option>`).join('');
+  const dl_vc = document.getElementById('vp-cat-list');
+  if(dl_vc){
+    dl_vc.innerHTML = '';
+    const cats = [...new Set(vpRowsList().map(r => r.cat || '(미분류)'))].sort((a,b)=>a.localeCompare(b,'ko'));
+    cats.forEach(c => { dl_vc.innerHTML += `<option value="${c}">${c}</option>`; });
+  }
   const rows = vpFiltered();
   const wrap = document.getElementById('vp-table-wrap');
   if(!vpRowsList().length) {
@@ -4110,7 +4101,7 @@ function openStockAlignModal() {
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
         <label style="font-size:12px;">기준일</label>
         <input type="date" class="form-control" id="sa-date" style="width:150px;" onchange="renderStockAlign()">
-        <select class="form-control" id="sa-maker" style="width:150px;" onchange="renderStockAlign()"></select>
+        <input class="form-control" type="text" id="sa-maker" list="sa-maker-list" placeholder="전체 Maker" autocomplete="off" style="width:150px;" oninput="renderStockAlign()" onchange="renderStockAlign()"><datalist id="sa-maker-list"></datalist>
         <button class="btn btn-info btn-sm" onclick="document.getElementById('sa-file').click()" title="수급계획 엑셀의 '유니솔렉' 재고 행에서 기준일 재고를 채웁니다">📥 수급 엑셀에서 채우기</button>
         <input type="file" id="sa-file" accept=".xls,.xlsx" style="display:none" onchange="fillStockAlignFromExcel(this)">
         <span id="sa-msg" style="font-size:11px;color:var(--text3);"></span>
@@ -4131,16 +4122,19 @@ function openStockAlignModal() {
     const d = new Date(TODAY.slice(0,7) + '-01T00:00:00'); d.setDate(0);
     document.getElementById('sa-date').value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   }
-  const ms = document.getElementById('sa-maker'), cur = ms.value;
-  const makers = [...new Set(getItems().map(i => (i.maker||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
-  ms.innerHTML = '<option value="">전체 Maker</option>' + makers.map(x => `<option${x===cur?' selected':''}>${_ptEsc(x)}</option>`).join('');
+  const dl_sa = document.getElementById('sa-maker-list');
+  if(dl_sa){
+    dl_sa.innerHTML = '';
+    const makers = [...new Set(getItems().map(i => (i.maker||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
+    makers.forEach(x => { dl_sa.innerHTML += `<option value="${x}">${x}</option>`; });
+  }
   window._saInput = window._saInput || {};
   renderStockAlign();
   m.classList.add('open');
 }
 function saItems() {
   const mk = (document.getElementById('sa-maker')||{}).value || '';
-  return getItems().filter(i => i.code && !/물류비/.test(i.code + i.name) && (!mk || (i.maker||'').trim() === mk))
+  return getItems().filter(i => i.code && !/물류비/.test(i.code + i.name) && (!mk || (i.maker||'').trim() === mk || (i.maker||'').trim().includes(mk)))
     .sort((a,b)=>a.code.localeCompare(b.code));
 }
 function renderStockAlign() {
@@ -5132,59 +5126,49 @@ function renderHistory() {
   const dateTo   = period==='custom' ? (document.getElementById('hist-date-to').value||'') : '';
 
   // 거래처 드롭다운 자동 갱신
-  const partnerSel = document.getElementById('hist-partner');
-  const curPartner = partnerSel.value;
-  const partners   = [...new Set(getHistory().map(h=>h.partner||'').filter(Boolean))].sort();
-  partnerSel.innerHTML = '<option value="">전체 거래처</option>';
-  partners.forEach(p => {
-    const opt = document.createElement('option');
-    opt.value = p; opt.textContent = p;
-    if(p === curPartner) opt.selected = true;
-    partnerSel.appendChild(opt);
-  });
+  const dl_hp = document.getElementById('hist-partner-list');
+  if(dl_hp){
+    dl_hp.innerHTML = '';
+    [...new Set(getHistory().map(h=>h.partner||'').filter(Boolean))].sort().forEach(p => {
+      dl_hp.innerHTML += `<option value="${p}">${p}</option>`;
+    });
+  }
 
   // Maker 드롭다운 자동 갱신
-  const makerSel = document.getElementById('hist-maker');
-  const curMaker = makerSel.value;
-  const makers   = [...new Set(getItems().map(i=>(i.maker||'').trim()).filter(Boolean))].sort();
-  makerSel.innerHTML = '<option value="">전체 Maker</option>';
-  makers.forEach(m => {
-    const opt = document.createElement('option');
-    opt.value = m; opt.textContent = m;
-    if(m === curMaker) opt.selected = true;
-    makerSel.appendChild(opt);
-  });
+  const dl_hm = document.getElementById('hist-maker-list');
+  if(dl_hm){
+    dl_hm.innerHTML = '';
+    [...new Set(getItems().map(i=>(i.maker||'').trim()).filter(Boolean))].sort().forEach(m => {
+      dl_hm.innerHTML += `<option value="${m}">${m}</option>`;
+    });
+  }
 
   // 품목코드 드롭다운 자동 갱신
-  const codeSel = document.getElementById('hist-item-code');
-  const curCode = codeSel.value;
+  const dl_hic = document.getElementById('hist-item-code-list');
   // 이력의 품목명으로 코드 조회
   const usedItems = [...new Set(getHistory().map(h=>h.itemName))];
   const codeList  = usedItems.map(name => {
     const item = getItem(name);
     return item ? { code: item.code, name } : null;
   }).filter(Boolean).sort((a,b)=>a.code.localeCompare(b.code));
-  codeSel.innerHTML = '<option value="">전체 품목코드</option>';
-  codeList.forEach(({code, name}) => {
-    const opt = document.createElement('option');
-    opt.value = code;
-    opt.textContent = `${code}`;
-    opt.title = name;
-    if(code === curCode) opt.selected = true;
-    codeSel.appendChild(opt);
-  });
+  if(dl_hic){
+    dl_hic.innerHTML = '';
+    codeList.forEach(({code, name}) => {
+      dl_hic.innerHTML += `<option value="${code}">${code} — ${name}</option>`;
+    });
+  }
 
   let f = getHistory().filter(h => {
     if(q && !histTextMatch(h, q)) return false;
     if(type && h.type !== type) return false;
-    if(partner && (h.partner||'') !== partner) return false;
+    if(partner && (h.partner||'') !== partner && !(h.partner||'').includes(partner)) return false;
     if(itemCode) {
       const item = getItem(h.itemName);
-      if(!item || item.code !== itemCode) return false;
+      if(!item || (item.code !== itemCode && !item.code.includes(itemCode))) return false;
     }
     if(maker) {
       const item = getItem(h.itemName);
-      if(!item || (item.maker||'').trim() !== maker) return false;
+      if(!item || ((item.maker||'').trim() !== maker && !(item.maker||'').trim().includes(maker))) return false;
     }
     if(period === 'custom') {
       if(dateFrom && h.date < dateFrom) return false;
@@ -5806,7 +5790,7 @@ function getHistoryFilteredByView() {
   return getHistory().filter(h => {
     if(q && !histTextMatch(h, q)) return false;
     if(type && h.type !== type) return false;
-    if(partner && (h.partner||'') !== partner) return false;
+    if(partner && (h.partner||'') !== partner && !(h.partner||'').includes(partner)) return false;
     if(itemCode) { const item=getItem(h.itemName); if(!item||item.code!==itemCode) return false; }
     if(maker) { const item=getItem(h.itemName); if(!item||(item.maker||'').trim()!==maker) return false; }
     if(period === 'custom') {
@@ -6741,6 +6725,7 @@ async function saveItem() {
             type: pr.type,
             oldPrice: oldPrice,
             newPrice: pr.price,
+            currency: pr.currency,
             changeDate: pr.applyDate||TODAY,
             applyDate: pr.applyDate||TODAY,
             reason: pr.reason||defaultReason,
@@ -6877,7 +6862,7 @@ function exportHistoryCSV() {
   const filtered = getHistory().filter(h => {
     if(q && !histTextMatch(h, q)) return false;
     if(type && h.type !== type) return false;
-    if(partner && (h.partner||'') !== partner) return false;
+    if(partner && (h.partner||'') !== partner && !(h.partner||'').includes(partner)) return false;
     if(itemCode) { const item=getItem(h.itemName); if(!item||item.code!==itemCode) return false; }
     if(maker) { const item=getItem(h.itemName); if(!item||(item.maker||'').trim()!==maker) return false; }
     if(period === 'custom') {
@@ -6922,7 +6907,7 @@ function exportHistoryXLSX() {
   const filtered = getHistory().filter(h => {
     if(q && !histTextMatch(h, q)) return false;
     if(type && h.type !== type) return false;
-    if(partner && (h.partner||'') !== partner) return false;
+    if(partner && (h.partner||'') !== partner && !(h.partner||'').includes(partner)) return false;
     if(itemCode) { const item=getItem(h.itemName); if(!item||item.code!==itemCode) return false; }
     if(maker) { const item=getItem(h.itemName); if(!item||(item.maker||'').trim()!==maker) return false; }
     if(period === 'custom') {
@@ -7063,24 +7048,22 @@ function getChartMaker(){
   return (document.getElementById('chart-global-maker')||{}).value || '';
 }
 function fillChartMakerList(){
-  const sel=document.getElementById('chart-global-maker');
-  if(!sel) return;
-  const cur=sel.value;
+  const dl=document.getElementById('chart-global-maker-list');
+  if(!dl) return;
+  dl.innerHTML='';
   const list=[...new Set(getItems().map(i=>(i.maker||'').trim()).filter(Boolean))].sort();
-  sel.innerHTML='<option value="">전체 Maker</option>'+list.map(x=>`<option value="${x}">${x}</option>`).join('');
-  sel.value=cur;
+  list.forEach(x=>{ dl.innerHTML+=`<option value="${x}">${x}</option>`; });
 }
 function getChartCode(){
   return (document.getElementById('chart-global-code')||{}).value || '';
 }
 function fillChartCodeList(){
-  const sel=document.getElementById('chart-global-code');
-  if(!sel) return;
-  const cur=sel.value;
+  const dl=document.getElementById('chart-global-code-list');
+  if(!dl) return;
+  dl.innerHTML='';
   const items=getChartItems();
   const list=items.slice().sort((a,b)=>String(a.code).localeCompare(String(b.code)));
-  sel.innerHTML='<option value="">전체 품목코드</option>'+list.map(i=>`<option value="${i.code}">${i.code} — ${i.name}</option>`).join('');
-  sel.value=cur;
+  list.forEach(i=>{ dl.innerHTML+=`<option value="${i.code}">${i.code} — ${i.name}</option>`; });
 }
 /* Maker·품목코드 필터가 적용된 이력 */
 function getChartHistory(){
@@ -7700,12 +7683,11 @@ function getProfitMaker(){
   return (document.getElementById('profit-global-maker')||{}).value || '';
 }
 function fillProfitMakerList(){
-  const sel=document.getElementById('profit-global-maker');
-  if(!sel) return;
-  const cur=sel.value;
+  const dl=document.getElementById('profit-global-maker-list');
+  if(!dl) return;
+  dl.innerHTML='';
   const list=[...new Set(getItems().map(i=>(i.maker||'').trim()).filter(Boolean))].sort();
-  sel.innerHTML='<option value="">전체 Maker</option>'+list.map(x=>`<option value="${x}">${x}</option>`).join('');
-  sel.value=cur;
+  list.forEach(x=>{ dl.innerHTML+=`<option value="${x}">${x}</option>`; });
 }
 
 /* 기간에 해당하는 재무 레코드 */
@@ -7917,6 +7899,7 @@ function openPriceModal(editId) {
   document.getElementById('pm-endmonth').value='';
   document.getElementById('pm-edit-id').value='';
   document.getElementById('pm-old-price').value='';
+  document.getElementById('pm-old-currency').value='';
   document.getElementById('pm-old-applydate').value='';
   ['pm-item','pm-price','pm-reason'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('pm-currency').value='KRW';
@@ -7932,6 +7915,7 @@ function openPriceModal(editId) {
       document.getElementById('price-modal-title').textContent='단가 수정';
       document.getElementById('pm-edit-id').value=editId;
       document.getElementById('pm-old-price').value=p.price;
+      document.getElementById('pm-old-currency').value=p.currency||'KRW';
       document.getElementById('pm-old-applydate').value=p.applyDate||'';
       document.getElementById('pm-item').value=p.itemName;
       document.getElementById('pm-partner').value=p.partner;
@@ -7994,12 +7978,13 @@ async function savePrice() {
     const partner=document.getElementById('pm-partner').value.trim();
     if(!partner){showToast('⚠ 거래처명을 입력하세요.');return;}
     const oldPrice=parseFloat(document.getElementById('pm-old-price').value)||0;
+    const oldCurrency=document.getElementById('pm-old-currency').value||'KRW';
     const newPriceId = `${itemName}_${partner}_${type}`.replace(/[^a-zA-Z0-9가-힣_]/g,'-');
     await withSync(async()=>{
       if(editId !== newPriceId) await window._db_deletePrice(editId);
       await window._db_setPrice(editId !== newPriceId ? newPriceId : editId, {itemName, partner, type, price, currency, applyDate, applyEndMonth, reason, updatedBy:getCurrentUserLabel()});
       if(oldPrice && oldPrice!==price) {
-        await window._db_addPriceHistory({itemName, partner, type, oldPrice, newPrice:price, changeDate:TODAY, applyDate, reason, changeRate:oldPrice>0?Math.round((price-oldPrice)/oldPrice*100):0, createdBy:getCurrentUserLabel()});
+        await window._db_addPriceHistory({itemName, partner, type, oldPrice, newPrice:price, currency, oldCurrency, changeDate:TODAY, applyDate, reason, changeRate:oldPrice>0?Math.round((price-oldPrice)/oldPrice*100):0, createdBy:getCurrentUserLabel()});
       }
     });
     closePriceModal();
@@ -8017,7 +8002,7 @@ async function savePrice() {
       for(const partner of tags) {
         const priceId = `${itemName}_${partner}_${type}`.replace(/[^a-zA-Z0-9가-힣_]/g,'-');
         await window._db_setPrice(priceId, {itemName, partner, type, price, currency, applyDate, applyEndMonth, reason, updatedBy:getCurrentUserLabel()});
-        await window._db_addPriceHistory({itemName, partner, type, oldPrice:0, newPrice:price, changeDate:TODAY, applyDate, reason:reason||'최초 등록', changeRate:0, createdBy:getCurrentUserLabel()});
+        await window._db_addPriceHistory({itemName, partner, type, oldPrice:0, newPrice:price, currency, changeDate:TODAY, applyDate, reason:reason||'최초 등록', changeRate:0, createdBy:getCurrentUserLabel()});
         saved++;
       }
     });
@@ -8038,34 +8023,26 @@ function renderPrices() {
   const partner=(document.getElementById('price-partner')||{}).value||'';
 
   // 거래처 드롭다운 자동 갱신
-  const partnerSel=document.getElementById('price-partner');
-  if(partnerSel){
-    const curPartner=partnerSel.value;
+  const dl_pp=document.getElementById('price-partner-list');
+  if(dl_pp){
+    dl_pp.innerHTML='';
     const partnerList=[...new Set(getPrices().map(p=>p.partner).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
-    partnerSel.innerHTML='<option value="">전체 거래처</option>';
     partnerList.forEach(pt=>{
-      const opt=document.createElement('option');
-      opt.value=pt; opt.textContent=pt;
-      if(pt===curPartner) opt.selected=true;
-      partnerSel.appendChild(opt);
+      dl_pp.innerHTML+=`<option value="${pt}">${pt}</option>`;
     });
   }
 
   // 품목코드 드롭다운 자동 갱신
-  const codeSel=document.getElementById('price-item-code');
-  if(codeSel){
-    const curCode=codeSel.value;
+  const dl_pic=document.getElementById('price-item-code-list');
+  if(dl_pic){
+    dl_pic.innerHTML='';
     const usedItems=[...new Set(getPrices().map(p=>p.itemName))];
     const codeList=usedItems.map(name=>{
       const item=getItem(name);
       return item ? {code:item.code, name} : null;
     }).filter(Boolean).sort((a,b)=>a.code.localeCompare(b.code));
-    codeSel.innerHTML='<option value="">전체 품목코드</option>';
     codeList.forEach(({code,name})=>{
-      const opt=document.createElement('option');
-      opt.value=code; opt.textContent=code; opt.title=name;
-      if(code===curCode) opt.selected=true;
-      codeSel.appendChild(opt);
+      dl_pic.innerHTML+=`<option value="${code}">${code} — ${name}</option>`;
     });
   }
 
@@ -8075,9 +8052,9 @@ function renderPrices() {
       const codeMatch=item&&item.code.toLowerCase().includes(q);
       if(!textMatch(q, [...itemFields(p.itemName), p.partner])) return false;
     }
-    if(partner&&p.partner!==partner) return false;
+    if(partner&&p.partner!==partner&&!p.partner.includes(partner)) return false;
     if(type&&p.type!==type) return false;
-    if(itemCode){ const item=getItem(p.itemName); if(!item||item.code!==itemCode) return false; }
+    if(itemCode){ const item=getItem(p.itemName); if(!item||(item.code!==itemCode&&!item.code.includes(itemCode))) return false; }
     return true;
   });
   const ph=getPriceHistory();
@@ -8097,7 +8074,7 @@ function renderPrices() {
         <td>${p.partner}</td>
         <td><span class="badge ${p.type==='매출'?'badge-green':'badge-red'}">${p.type}</span></td>
         <td style="font-weight:700;font-size:14px">
-          ${p.currency==='USD'?'$'+p.price.toLocaleString():won(p.price)}
+          ${p.currency==='USD'?'$'+p.price:won(p.price)}
           ${cnt>0?`<button title="변경 이력 보기" onclick="showTab('pricehistory');setTimeout(()=>{const s=document.getElementById('ph-item');const q=document.getElementById('ph-search');if(s)s.value='${escItem}';if(q)q.value='${escPartner}';renderPriceHistory();},100);" style="border:none;background:none;cursor:pointer;font-size:11px;color:var(--blue);margin-left:3px;">📋</button>`:''}
         </td>
         <td>${p.applyDate||'—'}</td>
@@ -8121,24 +8098,26 @@ async function deletePriceEntry(id) {
 function renderPriceHistory() {
   const q=(document.getElementById('ph-search')||{}).value?.toLowerCase()||'';
   const itemFilter=(document.getElementById('ph-item')||{}).value||'';
-  // populate item filter
-  const sel=document.getElementById('ph-item');
-  if(sel){
-    const cur=sel.value;
-    sel.innerHTML='<option value="">전체 품목</option>';
-    [...new Set(getPriceHistory().map(h=>h.itemName))].forEach(n=>{
-      const it=getItem(n);
-      sel.innerHTML+=`<option value="${n}">${it?it.code+' — ':''}${n}</option>`;
+  // populate item filter (datalist — 타이핑으로 검색 가능)
+  const dl=document.getElementById('ph-item-list');
+  if(dl){
+    dl.innerHTML='';
+    [...new Set(getPriceHistory().map(h=>{const it=getItem(h.itemName);return it?it.code:''}).filter(Boolean))].forEach(code=>{
+      const it=getItems().find(i=>i.code===code);
+      dl.innerHTML+=`<option value="${code}">${code}${it?' — '+it.name:''}</option>`;
     });
-    sel.value=cur;
   }
   const ph=getPriceHistory().filter(h=>{
     if(q) {
-      const it=getItem(h.itemName);
-      const codeMatch=it && it.code.toLowerCase().includes(q);
       if(!textMatch(q, [...itemFields(h.itemName), h.partner])) return false;
     }
-    if(itemFilter&&h.itemName!==itemFilter) return false;
+    if(itemFilter){
+      const it=getItem(h.itemName);
+      // 입력값이 코드와 정확히 일치하거나, 코드·품목명에 포함되면 필터
+      if(it){
+        if(it.code!==itemFilter && !it.code.includes(itemFilter) && !h.itemName.includes(itemFilter)) return false;
+      } else { return false; }
+    }
     return true;
   });
   const isAdmin = (window._auth && window._auth.currentUser && window._auth.currentUser.email) === 'sk.park@unisolec.com';
@@ -8149,12 +8128,19 @@ function renderPriceHistory() {
       const rate=h.changeRate||0;
       const up=rate>0, dn=rate<0;
       const it=getItem(h.itemName);
+      // 통화: 이력 자체 currency → prices 테이블 거래처 currency → KRW
+      const priceCur = h.currency || (getPrices().find(p=>p.itemName===h.itemName&&p.partner===h.partner&&p.type===h.type)||{}).currency || 'KRW';
+      // 이전 단가 통화: oldCurrency가 있으면 사용, 없으면 oldPrice와 newPrice 비교로 추정
+      const oldCur = h.oldCurrency || (h.oldPrice>0 && h.newPrice>0 && priceCur==='USD' && h.oldPrice>100 && h.newPrice<10 ? 'KRW' : priceCur);
+      const newCur = priceCur;
+      const oldSym = oldCur==='USD'?'$':'₩';
+      const newSym = newCur==='USD'?'$':'₩';
       return `<tr>
         <td class="mono" style="font-size:11px;color:var(--text2)">${it?it.code:'—'}</td>
         <td style="font-weight:500">${h.itemName}</td>
         <td>${h.partner}</td>
-        <td style="color:var(--text2)">${won(h.oldPrice)}</td>
-        <td style="font-weight:600">${won(h.newPrice)}</td>
+        <td style="color:var(--text2)">${oldCur==='USD'?'$'+(h.oldPrice||0):'₩'+(h.oldPrice||0).toLocaleString()}</td>
+        <td style="font-weight:600">${newCur==='USD'?'$'+(h.newPrice||0):'₩'+(h.newPrice||0).toLocaleString()}</td>
         <td style="color:var(--blue);font-weight:500">${h.applyDate||h.changeDate||'—'}</td>
         <td><span class="badge ${up?'badge-red':dn?'badge-green':'badge-blue'}">${up?'▲':'▼'} ${Math.abs(rate)}%</span></td>
         <td style="color:var(--text3);font-size:12px">${h.reason||'—'}</td>
@@ -8212,22 +8198,20 @@ function renderBuyPriceHistoryTab() {
   const q=(document.getElementById('bph-search')||{}).value?.toLowerCase()||'';
   const itemFilter=(document.getElementById('bph-item')||{}).value||'';
   // 품목 필터 populate
-  const sel=document.getElementById('bph-item');
-  if(sel){
-    const cur=sel.value;
-    sel.innerHTML='<option value="">전체 품목</option>';
-    [...new Set(getBuyPriceHistory().map(h=>h.itemCode))].forEach(code=>{
+  const dl_bph=document.getElementById('bph-item-list');
+  if(dl_bph){
+    dl_bph.innerHTML='';
+    [...new Set(getBuyPriceHistory().map(h=>h.itemCode).filter(Boolean))].sort().forEach(code=>{
       const it=getItems().find(i=>i.code===code);
-      sel.innerHTML+=`<option value="${code}">${code}${it?' — '+it.name:''}</option>`;
+      dl_bph.innerHTML+=`<option value="${code}">${code}${it?' — '+it.name:''}</option>`;
     });
-    sel.value=cur;
   }
   const rows=getBuyPriceHistory().filter(h=>{
     if(q){
       const it=getItems().find(i=>i.code===h.itemCode);
       if(!textMatch(q, [...itemFields(h.itemName, h.itemCode), h.maker, h.changedBy])) return false;
     }
-    if(itemFilter&&h.itemCode!==itemFilter) return false;
+    if(itemFilter){ if(h.itemCode!==itemFilter && !(h.itemCode||'').includes(itemFilter) && !(h.itemName||'').includes(itemFilter)) return false; }
     return true;
   });
   const isAdmin=(window._auth&&window._auth.currentUser&&window._auth.currentUser.email)==='sk.park@unisolec.com';
@@ -8235,11 +8219,11 @@ function renderBuyPriceHistoryTab() {
   const bodyEl=document.getElementById('bph-tab-body');
   if(!bodyEl) return;
   bodyEl.innerHTML=rows.length===0?
-    `<tr><td colspan="${isAdmin?10:9}"><div class="empty">입고 단가 변동 이력이 없습니다.</div></td></tr>`:
+    `<tr><td colspan="${isAdmin?11:10}"><div class="empty">입고 단가 변동 이력이 없습니다.</div></td></tr>`:
     rows.map(h=>{
       const rate=h.changeRate||0;
       const up=rate>0, dn=rate<0;
-      const sym=h.currency==='USD'?'$':'₩';
+      const bphCur=h.currency==='USD';
       const itM=getItems().find(i=>i.code===h.itemCode);
       // 구버전 호환: changedBy에 '최초등록'이 저장된 경우 reason으로 이동
       const bphReason = h.reason || (h.changedBy==='최초등록'?'최초등록':'') || '—';
@@ -8248,9 +8232,10 @@ function renderBuyPriceHistoryTab() {
         <td class="mono" style="font-size:11px;color:var(--text2)">${h.itemCode||'—'}</td>
         <td style="font-weight:500">${h.itemName||'—'}</td>
         <td style="font-size:11px;color:var(--text2)">${h.maker||(itM?.maker)||'—'}</td>
-        <td style="color:var(--text2)">${sym}${(h.oldPrice||0).toLocaleString()}</td>
-        <td style="font-weight:600">${sym}${(h.newPrice||0).toLocaleString()}</td>
+        <td style="color:var(--text2)">${bphCur?'$'+(h.oldPrice||0):'₩'+(h.oldPrice||0).toLocaleString()}</td>
+        <td style="font-weight:600">${bphCur?'$'+(h.newPrice||0):'₩'+(h.newPrice||0).toLocaleString()}</td>
         <td style="color:var(--blue);font-weight:500">${h.applyDate||'—'}</td>
+        <td style="font-size:11px;color:var(--text3)">${h.changeDate||'—'}</td>
         <td><span class="badge ${up?'badge-red':dn?'badge-green':'badge-blue'}">${up?'▲':'▼'} ${Math.abs(rate)}%</span></td>
         <td style="color:var(--text3);font-size:12px">${bphReason}</td>
         <td style="font-size:11px;color:var(--text3)">${bphChanger}</td>
@@ -8293,19 +8278,17 @@ async function seedLgPriceHistory() {
 function renderLgPriceHistoryTab() {
   const q=(document.getElementById('lph-search')||{}).value?.toLowerCase()||'';
   const itemFilter=(document.getElementById('lph-item')||{}).value||'';
-  const sel=document.getElementById('lph-item');
-  if(sel){
-    const cur=sel.value;
-    sel.innerHTML='<option value="">전체 품목</option>';
-    [...new Set(getLgPriceHistory().map(h=>h.itemCode))].forEach(code=>{
+  const dl_lph=document.getElementById('lph-item-list');
+  if(dl_lph){
+    dl_lph.innerHTML='';
+    [...new Set(getLgPriceHistory().map(h=>h.itemCode).filter(Boolean))].sort().forEach(code=>{
       const it=getItems().find(i=>i.code===code);
-      sel.innerHTML+=`<option value="${code}">${code}${it?' — '+it.name:''}</option>`;
+      dl_lph.innerHTML+=`<option value="${code}">${code}${it?' — '+it.name:''}</option>`;
     });
-    sel.value=cur;
   }
   const rows=getLgPriceHistory().filter(h=>{
     if(q){ if(!textMatch(q, [...itemFields(h.itemName, h.itemCode), h.maker, h.changedBy])) return false; }
-    if(itemFilter&&h.itemCode!==itemFilter) return false;
+    if(itemFilter){ if(h.itemCode!==itemFilter && !(h.itemCode||'').includes(itemFilter) && !(h.itemName||'').includes(itemFilter)) return false; }
     return true;
   });
   const isAdmin=(window._auth&&window._auth.currentUser&&window._auth.currentUser.email)==='sk.park@unisolec.com';
@@ -8316,7 +8299,7 @@ function renderLgPriceHistoryTab() {
     `<tr><td colspan="${isAdmin?10:9}"><div class="empty">LG인정가 변동 이력이 없습니다.</div></td></tr>`:
     rows.map(h=>{
       const rate=h.changeRate||0; const up=rate>0, dn=rate<0;
-      const sym=h.currency==='USD'?'$':'₩';
+      const lphUSD=h.currency==='USD';
       const itL=getItems().find(i=>i.code===h.itemCode);
       // 구버전 호환: changedBy에 '최초등록'이 저장된 경우 reason으로 이동
       const lphReason = h.reason || (h.changedBy==='최초등록'?'최초등록':'') || '—';
@@ -8325,8 +8308,8 @@ function renderLgPriceHistoryTab() {
         <td class="mono" style="font-size:11px;color:var(--text2)">${h.itemCode||'—'}</td>
         <td style="font-weight:500">${h.itemName||'—'}</td>
         <td style="font-size:11px;color:var(--text2)">${h.maker||(itL?.maker)||'—'}</td>
-        <td style="color:var(--text2)">${sym}${(h.oldPrice||0).toLocaleString()}</td>
-        <td style="font-weight:600">${sym}${(h.newPrice||0).toLocaleString()}</td>
+        <td style="color:var(--text2)">${lphUSD?'$'+(h.oldPrice||0):'₩'+(h.oldPrice||0).toLocaleString()}</td>
+        <td style="font-weight:600">${lphUSD?'$'+(h.newPrice||0):'₩'+(h.newPrice||0).toLocaleString()}</td>
         <td style="color:var(--blue);font-weight:500">${h.applyDate||'—'}</td>
         <td><span class="badge ${up?'badge-red':dn?'badge-green':'badge-blue'}">${up?'▲':'▼'} ${Math.abs(rate)}%</span></td>
         <td style="color:var(--text3);font-size:12px">${lphReason}</td>
@@ -8454,7 +8437,18 @@ function openOrderModal(editId) {
     // 품목 선택 시 기본 단가 자동 적용
     sel.onchange=()=>{
       const item=getItem(sel.value);
-      if(item){document.getElementById('om-price').value=item.buyPrice||0; calcOrderAmount();}
+      if(item){
+        document.getElementById('om-price').value=item.buyPrice||0;
+        // 매입 거래처(공급업체) 자동 채우기
+        const buyPrices=getPrices().filter(p=>p.itemName===sel.value&&p.type==='매입');
+        const supDl=document.getElementById('om-supplier-list');
+        if(supDl){ supDl.innerHTML=''; buyPrices.forEach(bp=>{ supDl.innerHTML+=`<option value="${bp.partner}">${bp.partner}</option>`; }); }
+        if(buyPrices.length>=1){
+          document.getElementById('om-supplier').value=buyPrices[0].partner;
+          poFillEmail();
+        }
+        calcOrderAmount();
+      }
     };
   }
   document.getElementById('om-email').value='';
@@ -9462,15 +9456,13 @@ function renderForecast() {
   const q=(document.getElementById('fc-search')||{}).value?.toLowerCase()||'';
   const itemFilter=(document.getElementById('fc-item-filter')||{}).value||'';
   // 품목 필터 목록 채우기
-  const fsel=document.getElementById('fc-item-filter');
-  if(fsel){
-    const cur=fsel.value;
-    fsel.innerHTML='<option value="">전체 품목</option>';
+  const dl_fc=document.getElementById('fc-item-filter-list');
+  if(dl_fc){
+    dl_fc.innerHTML='';
     [...new Set(getForecast().map(f=>f.itemName))].forEach(n=>{
       const it=getItem(n);
-      fsel.innerHTML+=`<option value="${n}">${it?it.code+' — ':''}${n}</option>`;
+      dl_fc.innerHTML+=`<option value="${n}">${it?it.code+' — ':''}${n}</option>`;
     });
-    fsel.value=cur;
   }
   const weekEnd=new Date(); weekEnd.setDate(weekEnd.getDate()+7);
   const monthEnd=new Date(); monthEnd.setMonth(monthEnd.getMonth()+1);
@@ -9486,7 +9478,7 @@ function renderForecast() {
       const codeMatch=it && it.code.toLowerCase().includes(q);
       if(!textMatch(q, [...itemFields(f.itemName), f.dest, f.note])) return false;
     }
-    if(itemFilter&&f.itemName!==itemFilter) return false;
+    if(itemFilter&&f.itemName!==itemFilter&&!f.itemName.includes(itemFilter)){ const fcIt=getItem(f.itemName); if(!fcIt||!fcIt.code.includes(itemFilter)) return false; }
     return true;
   }).sort((a,b)=>a.forecastDate?.localeCompare(b.forecastDate));
 
@@ -9544,15 +9536,25 @@ function fmShowDestDropdown(){
   const itemName=document.getElementById('fm-item').value;
   const q=inp.value.trim().toLowerCase();
   let partners=[];
-  if(itemName) partners=[...new Set(getPrices().filter(p=>p.itemName===itemName&&p.type==='매출').map(p=>p.partner))];
-  const priced=partners.length>0;
-  if(!priced) partners=[...new Set(getCustomers().map(c=>c.name).filter(Boolean))];
-  partners.sort((a,b)=>a.localeCompare(b,'ko'));
-  const list=q?partners.filter(p=>p.toLowerCase().includes(q)):partners;
-  if(!list.length){ dd.classList.remove('open'); return; }
+  let label='';
+  // 거래처관리에 등록된 업체만 사용
+  const allCust=[...new Set(getCustomers().map(c=>c.name).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
+  if(q){
+    // 수기 입력 시: 거래처관리 등록 업체에서 자동완성
+    partners=allCust.filter(p=>p.toLowerCase().includes(q));
+    label='등록된 거래처';
+  } else {
+    // 클릭 시: 해당 품목 단가 등록 거래처 우선, 없으면 전체
+    if(itemName) partners=[...new Set(getPrices().filter(p=>p.itemName===itemName&&p.type==='매출').map(p=>p.partner))];
+    const priced=partners.length>0;
+    if(!priced) partners=allCust;
+    else partners.sort((a,b)=>a.localeCompare(b,'ko'));
+    label=priced?'이 품목에 단가가 등록된 거래처':'등록된 거래처 전체';
+  }
+  if(!partners.length){ dd.classList.remove('open'); return; }
   const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  dd.innerHTML=`<div style="padding:5px 10px;font-size:11px;color:var(--text3);background:var(--surface2);border-bottom:1px solid var(--border)">${priced?'이 품목에 단가가 등록된 거래처':'등록된 거래처 전체'}</div>`+
-    `<div class="inout-combo-list">${list.map(p=>`<div class="inout-combo-option" style="display:block" data-v="${esc(p)}" onmousedown="event.preventDefault()" onclick="fmSelectDest(this.dataset.v)">${esc(p)}</div>`).join('')}</div>`;
+  dd.innerHTML=`<div style="padding:5px 10px;font-size:11px;color:var(--text3);background:var(--surface2);border-bottom:1px solid var(--border)">${label}</div>`+
+    `<div class="inout-combo-list">${partners.map(p=>`<div class="inout-combo-option" style="display:block" data-v="${esc(p)}" onmousedown="event.preventDefault()" onclick="fmSelectDest(this.dataset.v)">${esc(p)}</div>`).join('')}</div>`;
   dd.style.maxHeight='260px';
   dd.classList.add('open');
   const r=inp.getBoundingClientRect();
@@ -9842,7 +9844,7 @@ async function importPricesFromExcel(input) {
             try{
               const priceId=`${p.itemName}_${p.partner}_${p.type}`.replace(/[^a-zA-Z0-9가-힣_]/g,'-');
               await window._db_setPrice(priceId,{itemName:p.itemName,partner:p.partner,type:p.type,price:p.price,currency:p.currency,applyDate:p.applyDate,applyEndMonth:p.applyEndMonth||'',reason:p.reason,updatedBy:getCurrentUserLabel()});
-              await window._db_addPriceHistory({itemName:p.itemName,partner:p.partner,type:p.type,oldPrice:0,newPrice:p.price,changeDate:TODAY,applyDate:p.applyDate,reason:p.reason||'최초 등록',changeRate:0,createdBy:getCurrentUserLabel()});
+              await window._db_addPriceHistory({itemName:p.itemName,partner:p.partner,type:p.type,oldPrice:0,newPrice:p.price,currency:p.currency,changeDate:TODAY,applyDate:p.applyDate,reason:p.reason||'최초 등록',changeRate:0,createdBy:getCurrentUserLabel()});
               added++;
             }catch(ex){console.error('단가 등록 실패:',p,ex);failed++;}
           }
@@ -10314,7 +10316,9 @@ function checkOutLastHistory() {
   const priceEl  = document.getElementById('out-price');
   const curPrice = parseFloat(priceEl?.value)||0;
   const txDate   = document.getElementById('out-date')?.value || TODAY;
-  const fmtP     = p => p ? p.toLocaleString()+'원' : '—';
+  const outCurrSel = document.getElementById('out-currency');
+  const outCurr  = outCurrSel ? outCurrSel.value : 'KRW';
+  const fmtP     = p => p ? (outCurr==='USD' ? '$'+p : p.toLocaleString()+'원') : '—';
 
   // 최근 출고 이력 조회 (품목+거래처 기준)
   const hist = getHistory()
