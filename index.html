@@ -6895,6 +6895,12 @@ async function saveItem() {
   const name=document.getElementById('if-name').value.trim();
   const unit=document.getElementById('if-unit').value.trim();
   if(!code||!name||!unit){showToast('⚠ 코드·품목명·단위는 필수입니다.');return;}
+  /* [변경ERP] 새로 넣은(잠기지 않은) 업체별 단가 줄의 통화 착오 확인 */
+  for(const r of document.querySelectorAll('#if-price-rows > div[id^="ipr-"]')){
+    if(r.dataset.locked) continue; const ix=r.id.replace('ipr-','');
+    const pr=parseFloat(document.getElementById('ipr-price-'+ix)?.value)||0, cu=document.getElementById('ipr-cur-'+ix)?.value||'KRW';
+    if(pr && !priceSanityOk(pr,cu,(document.getElementById('ipr-partner-'+ix)?.value||'').trim())) return;
+  }
   const editCode=document.getElementById('if-edit-code').value;
   const baseVal=parseInt(document.getElementById('if-stock').value)||0;
   const obj={code,name,unit,cat:document.getElementById('if-cat').value||'기타',
@@ -8319,6 +8325,7 @@ async function savePrice() {
 
   if(!itemName){showToast('⚠ 품목을 선택하세요.');return;}
   if(!price){showToast('⚠ 단가를 입력하세요.');return;}
+  if(!priceSanityOk(price,currency)) return;   /* [변경ERP] 통화 착오 확인 */
 
   if(editId) {
     // ─── 수정 모드: 단일 거래처 ───
@@ -8512,8 +8519,8 @@ function renderPriceHistory() {
         <td style="font-weight:600">${newCur==='USD'?'$'+(h.newPrice||0):'₩'+(h.newPrice||0).toLocaleString()}</td>
         <td style="color:var(--blue);font-weight:500">${h.applyDate||h.changeDate||'—'}</td>
         <td><span class="badge ${up?'badge-red':dn?'badge-green':'badge-blue'}">${up?'▲':'▼'} ${Math.abs(rate)}%</span></td>
-        <td style="color:var(--text3);font-size:12px">${h.reason||'—'}</td>
-        <td style="font-size:11px;color:var(--text3)">${h.createdBy||'—'}</td>
+        <td style="color:var(--text3);font-size:12px">${(typeof _cleanHistReason==='function'?_cleanHistReason(h.reason):h.reason)||'—'}</td>
+        <td style="font-size:11px;color:var(--text3)">${h.updatedBy?`<span style="color:var(--text1)">${h.updatedBy}</span><div style="font-size:10px">수정${h.updatedOn?' '+h.updatedOn:''}${h.createdBy?' · 등록 '+h.createdBy:''}</div>`:(h.createdBy||'—')}</td>
         ${isAdmin?`<td><button class="btn btn-danger btn-sm" onclick="deletePriceHistory('${h._id}')">삭제</button></td>`:''}
       </tr>`;
     }).join('');
@@ -8722,7 +8729,7 @@ async function deleteLgPriceHistoryEntry(id) {
 /* [변경ERP] 단가 이력 삭제 공통:
    가장 최근 이력을 지우면, 품목등록에 적용된 단가를 남은 이력 중 가장 최근 단가로 바꿀지 물어봄 */
 function _histSortKey(x){ return String(x.applyDate||x.changeDate||''); }
-function _histFmt(v,c){ return (c||'KRW')==='USD'?'$'+Number(v||0):Number(v||0).toLocaleString()+'원'; }
+function _histFmt(v,c){ return (c||'KRW')==='USD'?'$'+Number(v||0):Number(v||0).toLocaleString(undefined,{maximumFractionDigits:6})+'원'; }
 async function histDeleteWithItemSync(o){
   const {h}=o;
   const sorted=[...o.list].sort((a,b)=>_histSortKey(b).localeCompare(_histSortKey(a))||((((b.createdAt||{}).seconds)||0)-(((a.createdAt||{}).seconds)||0)));
@@ -14318,7 +14325,7 @@ async function finFixPriceManual(id){
 <script>
 /* [변경ERP] 품목 저장 때 '이력보다 이전 적용일' 확인
    입력한 적용일보다 늦은 이력이 있으면 → 입력 단가는 [입력일 ~ 다음 이력 전날]에만 적용, 지금 단가는 그대로 */
-function _bdFmt(v,c){ return (c||'KRW')==='USD'?'$'+Number(v||0):Number(v||0).toLocaleString()+'원'; }
+function _bdFmt(v,c){ return (c||'KRW')==='USD'?'$'+Number(v||0):Number(v||0).toLocaleString(undefined,{maximumFractionDigits:6})+'원'; }
 function _bdPrevDay(d){ const x=new Date(d+'T00:00'); x.setDate(x.getDate()-1); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); }
 function _bdEval(o){
   /* o: {label, screen, hist:[{date,price,currency}], cur:{price,currency,date}, nw:{price,currency,date}} */
@@ -14454,7 +14461,7 @@ function openPriceMismatch(){
   const all=priceMismatchList();
   const list=all.filter(x=>x.kind==='price'||(showDate&&x.kind==='date')||(showNo&&x.kind==='nohist'));
   const e=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):'₩'+Number(v||0).toLocaleString();
+  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):'₩'+Number(v||0).toLocaleString(undefined,{maximumFractionDigits:6});
   const cnt=k=>all.filter(x=>x.kind===k).length;
   bg.innerHTML=`<div class="modal" style="width:min(1150px,96vw);max-height:90vh;overflow:auto;">
     <div class="modal-title">품목 단가 ≠ 출고 단가 변동 이력 최신 단가</div>
@@ -14485,7 +14492,7 @@ function openPriceMismatch(){
 async function pmmUseLatest(priceId){
   const x=priceMismatchList().find(y=>y.p._id===priceId); if(!x||!x.latest) return;
   const h=x.latest, p=x.p, cur=h.currency||p.currency||'KRW';
-  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):Number(v||0).toLocaleString()+'원';
+  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):Number(v||0).toLocaleString(undefined,{maximumFractionDigits:6})+'원';
   if(!confirm(`${p.itemName} / ${p.partner} (${p.type})\n\n품목 등록 단가: ${f(p.price,p.currency)} (${p.applyDate||'적용일 없음'})\n→ 최신 이력: ${f(h.newPrice,cur)} (${h.applyDate||h.changeDate||''})\n\n품목 등록 단가를 최신 이력으로 바꿀까요?`)) return;
   const {_id,createdAt,updatedAt,...base}=p;
   await withSync(async()=>{ await window._db_setPrice(p._id,{...base, price:Number(h.newPrice), currency:cur, applyDate:h.applyDate||h.changeDate||'', reason:'최신 이력으로 맞춤', updatedBy:getCurrentUserLabel()}); });
@@ -14506,7 +14513,7 @@ function exportPriceMismatch(){
 async function pmmMakeHist(ids){
   const xs=priceMismatchList().filter(x=>x.kind==='nohist'&&ids.includes(x.p._id)); if(!xs.length) return;
   const noDate=xs.filter(x=>!x.p.applyDate).length;
-  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):Number(v||0).toLocaleString()+'원';
+  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):Number(v||0).toLocaleString(undefined,{maximumFractionDigits:6})+'원';
   const head=xs.length===1?`${xs[0].p.itemName} / ${xs[0].p.partner} (${xs[0].p.type})\n단가 ${f(xs[0].p.price,xs[0].p.currency)} · 적용일 ${xs[0].p.applyDate||'없음 → 오늘('+TODAY+')로'}`:`이력이 없는 ${xs.length}건`;
   if(!confirm(`${head}\n\n품목 등록 단가 그대로 '출고 단가 변동 이력'에 1건씩 기록합니다.${noDate&&xs.length>1?`\n(적용일이 비어 있는 ${noDate}건은 오늘(${TODAY})을 적용일로 씁니다)`:''}\n\n만들까요?`)) return;
   let n=0;
@@ -14532,7 +14539,7 @@ async function pmmUseItemPrice(priceId){
      2) 품목 등록 적용일에 그 단가 이력이 있게 맞춤 (같은 날 이력이 있으면 고치고, 없으면 새로 추가) */
   const x=priceMismatchList().find(y=>y.p._id===priceId); if(!x) return;
   const p=x.p, cur=p.currency||'KRW', pd=p.applyDate||'';
-  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):Number(v||0).toLocaleString()+'원';
+  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):Number(v||0).toLocaleString(undefined,{maximumFractionDigits:6})+'원';
   const dOf=q=>q.applyDate||q.changeDate||'';
   const all=getPriceHistory().filter(q=>q.itemName===p.itemName&&q.partner===p.partner&&q.type===p.type);
   if(!pd){ showToast('⚠ 품목 등록 단가에 적용일이 없습니다. 품목 수정에서 적용일을 먼저 넣어 주세요.'); return; }
@@ -14553,7 +14560,7 @@ async function pmmUseItemPrice(priceId){
     if(match){ for(const q of wrongSame) await window._db_deletePriceHistory(q._id); }
     else if(sameDay.length){
       await window._db_updatePriceHistory(sameDay[0]._id,{newPrice:Number(p.price), currency:cur, oldPrice:old, changeRate:old?Math.round((Number(p.price)-old)/old*100):0,
-        reason:(sameDay[0].reason?sameDay[0].reason+' · ':'')+'품목 등록 단가로 수정', updatedBy:getCurrentUserLabel()});
+        reason:sameDay[0].reason||'품목 등록 단가로 수정', updatedBy:getCurrentUserLabel(), updatedOn:TODAY});
       for(const q of sameDay.slice(1)) await window._db_deletePriceHistory(q._id);
     } else {
       await window._db_addPriceHistory({itemName:p.itemName, partner:p.partner, type:p.type, oldPrice:old, newPrice:Number(p.price), currency:cur,
@@ -14613,7 +14620,7 @@ function iprHistRender(idx){
   if(!partner||!name){ box.style.display='none'; box.innerHTML=''; return; }
   const open=_iprOpen[idx]!==undefined?_iprOpen[idx]:list.length<=5;
   const e=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):'₩'+Number(v||0).toLocaleString();
+  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):'₩'+Number(v||0).toLocaleString(undefined,{maximumFractionDigits:6});
   const rowCur=(document.getElementById('ipr-cur-'+idx)||{}).value||'KRW';
   box.style.display='block';
   box.innerHTML=`<div style="margin-top:4px;border-top:1px dashed var(--border2);padding-top:6px;">
@@ -14626,7 +14633,7 @@ function iprHistRender(idx){
         <input class="form-control" type="date" id="iph-date-${h._id}" value="${e(h.applyDate||h.changeDate||'')}" style="height:30px;font-size:12px;padding:0 8px;">
         <select class="form-control" id="iph-cur-${h._id}" style="height:30px;font-size:12px;padding:0 6px;line-height:28px;"><option value="KRW"${(h.currency||rowCur)==='KRW'?' selected':''}>₩ KRW</option><option value="USD"${(h.currency||rowCur)==='USD'?' selected':''}>$ USD</option></select>
         <input class="form-control" type="number" step="any" min="0" id="iph-price-${h._id}" value="${Number(h.newPrice)}" style="height:30px;font-size:12px;padding:0 8px;">
-        <span style="color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${e(h.reason||'')}">${[k===0?'<b style="color:var(--blue)">최신</b>':'', e(h.reason||''), e(h.createdBy||'')].filter(Boolean).join(' · ')}</span>
+        <span style="color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${e(h.reason||'')}">${[k===0?'<b style="color:var(--blue)">최신</b>':'', e(_cleanHistReason(h.reason)), h.createdBy?'등록 '+e(h.createdBy):'', h.updatedBy?'<b>수정 '+e(h.updatedBy)+(h.updatedOn?' ('+e(h.updatedOn)+')':'')+'</b>':''].filter(Boolean).join(' · ')}</span>
         <button type="button" class="btn btn-secondary btn-sm" onclick="iprHistSave('${h._id}',${idx})">수정</button>
         <button type="button" class="btn btn-danger btn-sm" onclick="iprHistDelete('${h._id}',${idx})">삭제</button>
       </div>`).join('')}</div>`:''}
@@ -14652,19 +14659,23 @@ async function iprHistSave(hid, idx){
   const date=document.getElementById('iph-date-'+hid).value, cur=document.getElementById('iph-cur-'+hid).value;
   const price=parseFloat(document.getElementById('iph-price-'+hid).value);
   if(!date||!(price>0)){ showToast('⚠ 적용일과 단가를 넣어 주세요'); return; }
-  const same=date===(h.applyDate||h.changeDate||'') && price===Number(h.newPrice) && cur===(h.currency||cur);
-  if(same){ showToast('바뀐 내용이 없습니다'); return; }
+  if(!priceSanityOk(price,cur)) return;
   const {partner,type,name,list}=_iprHistOf(idx);
+  /* 이력에 통화가 저장돼 있지 않으면 품목 등록 통화(없으면 KRW)를 지금 통화로 봄 */
+  const _rec0=getPrices().find(p=>p.itemName===name&&p.partner===partner&&p.type===type);
+  const hCur=h.currency||(_rec0&&_rec0.currency)||'KRW';
+  const same=date===(h.applyDate||h.changeDate||'') && price===Number(h.newPrice) && cur===hCur && !!h.currency;
+  if(same){ showToast('바뀐 내용이 없습니다'); return; }
   const dup=list.find(x=>x._id!==hid&&(x.applyDate||x.changeDate||'')===date&&Number(x.newPrice)===price&&(x.currency||cur)===cur);
   if(dup&&!confirm('같은 적용일·단가 이력이 이미 있습니다. 그래도 이렇게 고칠까요? (중복이 됩니다)')) return;
-  await withSync(async()=>{ await window._db_updatePriceHistory(hid,{applyDate:date, newPrice:price, currency:cur, reason:(h.reason?h.reason+' · ':'')+'이력 수정', updatedBy:getCurrentUserLabel()}); });
+  await withSync(async()=>{ await window._db_updatePriceHistory(hid,{applyDate:date, newPrice:price, currency:cur, updatedBy:getCurrentUserLabel(), updatedOn:TODAY, reason:_cleanHistReason(h.reason)}); });   /* [변경ERP] 사유는 그대로(옛 버전이 덧붙인 '· 이력 수정'은 정리), 수정한 사람·날짜를 따로 기록 */
   showToast('✓ 이력을 고쳤습니다');
   /* 고친 뒤 최신 이력이 품목 등록 단가와 다르면 맞출지 물어봄 */
   setTimeout(async()=>{
     const now=_iprHistOf(idx).list[0];
     const rec=getPrices().find(p=>p.itemName===name&&p.partner===partner&&p.type===type);
     if(now && rec && (Number(rec.price)!==Number(now.newPrice) || (rec.currency||'KRW')!==(now.currency||rec.currency||'KRW') || (rec.applyDate||'')!==(now.applyDate||now.changeDate||''))){
-      const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):Number(v||0).toLocaleString()+'원';
+      const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):Number(v||0).toLocaleString(undefined,{maximumFractionDigits:6})+'원';
       if(confirm(`최신 이력이 ${f(now.newPrice,now.currency||rec.currency)} (${now.applyDate||now.changeDate})이 됐습니다.\n품목 등록 단가 ${f(rec.price,rec.currency)} (${rec.applyDate||''})도 이 값으로 바꿀까요?`)){
         const {_id,createdAt,updatedAt,...base}=rec;
         await withSync(async()=>{ await window._db_setPrice(rec._id,{...base, price:Number(now.newPrice), currency:now.currency||rec.currency||'KRW', applyDate:now.applyDate||now.changeDate||'', reason:'최신 이력 수정 반영', updatedBy:getCurrentUserLabel()}); });
@@ -14690,9 +14701,10 @@ async function iprHistAdd(idx){
   const {partner,type,name,list}=_iprHistOf(idx);
   if(!partner||!name){ showToast('⚠ 거래처를 먼저 넣어 주세요'); return; }
   if(!date||!(price>0)){ showToast('⚠ 적용일과 단가를 넣어 주세요'); return; }
+  if(!priceSanityOk(price,cur)) return;
   const dOf=h=>h.applyDate||h.changeDate||'';
   if(list.some(h=>dOf(h)===date&&Number(h.newPrice)===price&&(h.currency||cur)===cur)){ showToast('⚠ 같은 적용일·단가 이력이 이미 있습니다'); return; }
-  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):Number(v||0).toLocaleString()+'원';
+  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):Number(v||0).toLocaleString(undefined,{maximumFractionDigits:6})+'원';
   const latest=list[0], isNewest=!latest||date>=dOf(latest);
   const prevOf=list.filter(h=>dOf(h)<date)[0];
   const nextOf=list.filter(h=>dOf(h)>date).sort((a,b)=>dOf(a).localeCompare(dOf(b)))[0];
@@ -14720,6 +14732,24 @@ async function iprHistAdd(idx){
   } else setTimeout(()=>iprHistRender(idx),500);
   try{ setTimeout(()=>backfillPrices({itemName:name, partner, applyDate:date}),900); }catch(e){}
 }
+</script>
+
+<script>
+/* [변경ERP] 통화 착오 확인: 원화인데 1원 미만, 달러인데 $100 이상이면 한 번 더 물어봄 */
+function priceSanityOk(price, cur, label){
+  price=Number(price)||0; cur=cur||'KRW';
+  const who=label?`[${label}] `:'';
+  if(cur==='KRW' && price>0 && price<1)
+    return confirm(`${who}통화가 ₩ 원화인데 단가가 ${price}원입니다.\n1원도 안 되는 단가라 달러($) 단가를 원화로 넣은 것 같습니다.\n\n[확인] 원화가 맞음 — 그대로 저장\n[취소] 돌아가서 통화를 고침`);
+  if(cur==='USD' && price>=100)
+    return confirm(`${who}통화가 $ 달러인데 단가가 $${price}입니다.\n원화 단가를 달러로 넣은 것 같습니다.\n\n[확인] 달러가 맞음 — 그대로 저장\n[취소] 돌아가서 통화를 고침`);
+  return true;
+}
+</script>
+
+<script>
+/* [변경ERP] 옛 버전이 [수정]할 때마다 사유 끝에 덧붙인 ' · 이력 수정' 반복을 걷어냄 */
+function _cleanHistReason(r){ return String(r||'').replace(/(\s*·\s*이력 수정)+$/,'').trim(); }
 </script>
 </body>
 </html>
