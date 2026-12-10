@@ -1492,6 +1492,7 @@ textarea.form-control{min-height:64px;resize:vertical;}
               <option value="__open">미입고 잔량 있음</option>
             </select>
           </div>
+          <button class="btn btn-secondary" id="po-split-btn" style="display:none;white-space:nowrap" onclick="poSplitByDue()">발주서번호 납기별로 나누기</button>
           <button class="btn btn-primary" onclick="openOrderModal()">＋ 발주 등록</button>
         </div>
         <div id="orders-overdue"></div>
@@ -2187,6 +2188,11 @@ textarea.form-control{min-height:64px;resize:vertical;}
       </div>
       <div class="form-group"><label class="form-label">LG인정가 적용일</label><input class="form-control" type="date" id="if-sellprice-date"></div>
     </div>
+    <!-- [변경ERP] 입고 단가 / LG인정가 이력 -->
+    <div id="if-ph-wrap" style="display:none;grid-template-columns:1fr 1fr;gap:14px;margin:-6px 0 14px;">
+      <div id="if-buy-hist" style="background:var(--surface2);border-radius:8px;padding:8px 10px;"></div>
+      <div id="if-lg-hist" style="background:var(--surface2);border-radius:8px;padding:8px 10px;"></div>
+    </div>
     <div class="form-grid" style="grid-template-columns:1fr 1fr 1fr 1fr;gap:14px;margin-bottom:14px;">
       <div class="form-group"><label class="form-label">Maker</label><input class="form-control" type="text" id="if-maker" placeholder="제조사"></div>
       <div class="form-group"><label class="form-label">품명 <span style="font-size:9px;color:var(--text3);font-weight:400;">분류/타입 · 마감내역서 표시용</span></label><input class="form-control" type="text" id="if-typename" placeholder="예: Film(Box) Capacitor, Varistor…"></div>
@@ -2534,6 +2540,16 @@ textarea.form-control{min-height:64px;resize:vertical;}
       </div>
     </div>
     <div class="form-group" style="margin-bottom:4px;"><label class="form-label">비고</label><input class="form-control" type="text" id="om-note" placeholder="메모 (선택)"></div>
+    <!-- [변경ERP] 여러 품목 한 번에 발주 (같은 공급업체·발주일·단계) -->
+    <div id="om-multi" style="margin-top:10px;border:1px dashed var(--border2);border-radius:8px;padding:8px 10px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <span style="font-size:12px;font-weight:600;color:var(--text2);">추가 품목 <span style="font-weight:400;color:var(--text3);">· 위 공급업체·발주일·단계로 함께 저장 · 납기가 다르면 발주서가 따로 나뉩니다</span></span>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="omExtraAdd()">＋ 품목 추가</button>
+      </div>
+      <datalist id="om-extra-dl"></datalist>
+      <div id="om-extra-rows" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;"></div>
+      <div id="om-extra-total" style="font-size:11px;color:var(--text2);text-align:right;margin-top:4px;"></div>
+    </div>
     <input type="hidden" id="om-edit-id">
     <div class="form-grid" style="margin-top:10px;">
       <div class="form-group" style="margin-bottom:0;"><label class="form-label">공급업체 이메일 <span style="font-weight:400;color:var(--text3)">(메일 보내기용)</span></label><input class="form-control" type="email" id="om-email" placeholder="supplier@example.com"></div>
@@ -2877,6 +2893,7 @@ window._onDataUpdate = function(type) {
   if(activeTab==='stockalert') renderStockAlert();
   if(activeTab==='salesorders') renderSalesOrders();
   if(document.getElementById('if-price-rows') && typeof iprHistRenderAll==='function') iprHistRenderAll();
+  if(typeof iphItemRenderAll==='function') iphItemRenderAll();
   if(activeTab==='timeline') renderTimeline();
   if(activeTab==='mrp') renderMrp();
   if(activeTab==='in'||activeTab==='out') mrpRefreshLinkSelects();
@@ -4745,12 +4762,15 @@ function populateSelects() {
 }
 
 function renderTodayLists() {
-  const inH=getHistory().filter(h=>h.date===TODAY&&h.type==='in');
-  const outH=getHistory().filter(h=>h.date===TODAY&&h.type==='out');
+  /* [변경ERP] 이력조회와 같은 열로 표시 */
+  const head=`<style>.today-hist th,.today-hist td{white-space:nowrap}.today-hist td:nth-child(12){white-space:normal;min-width:200px}.today-hist td:last-child>div{flex-wrap:nowrap!important}</style><div class="today-hist" style="overflow-x:auto"><table><thead><tr><th>일자</th><th>유형</th><th>품목코드</th><th>품목명</th><th>Maker</th><th>수량</th><th>단가</th><th>금액</th><th>거래처</th><th>마감월</th><th>처리 후 재고</th><th>비고</th><th>입력자</th><th style="width:90px">관리</th></tr></thead><tbody>`;
+  const ord=(x,y)=>((y.createdAt&&y.createdAt.seconds)||0)-((x.createdAt&&x.createdAt.seconds)||0);
+  const inH=getHistory().filter(h=>h.date===TODAY&&h.type==='in').sort(ord);
+  const outH=getHistory().filter(h=>h.date===TODAY&&h.type==='out').sort(ord);
   document.getElementById('today-in-list').innerHTML=inH.length===0?'<div class="empty">오늘 입고 내역이 없습니다.</div>':
-    `<table><thead><tr><th>LG 코드</th><th>품목명</th><th>수량</th><th>공급업체</th><th>비고</th></tr></thead><tbody>`+inH.map(h=>`<tr><td class="mono" style="font-size:11px;color:var(--text2);white-space:nowrap">${lgCodeOf(h.itemName,h.code)}</td><td>${h.itemName}</td><td style="color:var(--green);font-weight:600">+${h.qty}</td><td>${h.partner||'—'}</td><td style="color:var(--text3)">${h.note||'—'}</td></tr>`).join('')+'</tbody></table>';
+    head+inH.map(h=>histRowHtml(h,false)).join('')+'</tbody></table></div>';
   document.getElementById('today-out-list').innerHTML=outH.length===0?'<div class="empty">오늘 출고 내역이 없습니다.</div>':
-    `<table><thead><tr><th>LG 코드</th><th>품목명</th><th>수량</th><th>출고처</th><th>비고</th></tr></thead><tbody>`+outH.map(h=>`<tr><td class="mono" style="font-size:11px;color:var(--text2);white-space:nowrap">${lgCodeOf(h.itemName,h.code)}</td><td>${h.itemName}</td><td style="color:var(--red);font-weight:600">−${h.qty}</td><td>${h.partner||'—'}</td><td style="color:var(--text3)">${h.note||'—'}</td></tr>`).join('')+'</tbody></table>';
+    head+outH.map(h=>histRowHtml(h,false)).join('')+'</tbody></table></div>';
 }
 
 /* ── 기간 변경 핸들러 ── */
@@ -5509,13 +5529,16 @@ function renderHistory() {
 
   document.getElementById('hist-body').innerHTML = f.length === 0
     ? `<tr><td colspan="15"><div class="empty">내역이 없습니다.</div></td></tr>`
-    : f.map(h => {
+    : f.map(h => histRowHtml(h, true)).join('');
+}
+/* [변경ERP] 이력조회 한 줄 — 이력조회·오늘 입고/출고 내역이 같은 열을 씀 */
+function histRowHtml(h, withChk){
       const item = getItem(h.itemName);
       const code = item ? item.code : '—';
       const maker = item ? (item.maker||'—') : '—';
       const bmDisp = h.billMonth ? `<span style="font-size:11px;background:var(--purple-bg,#f3e8ff);color:#7C3AED;border-radius:4px;padding:1px 6px;font-weight:600;">${h.billMonth.slice(2,4)}년 ${parseInt(h.billMonth.slice(5,7))}월</span>` : (h.type==='out'?'<span style="font-size:11px;color:var(--text3)">—</span>':'');
-      return `<tr>
-      <td style="text-align:center;">${h.type==='out'?`<input type="checkbox" class="hist-merge-chk" value="${h._id}" style="width:16px;height:16px;cursor:pointer;">`:''}</td>
+      return `<tr style="cursor:pointer" title="클릭하면 입출고 내역 수정" onclick="if(!event.target.closest('button,input,a,label'))openHistoryModal('${h._id}')">
+      ${withChk?`<td style="text-align:center;">${h.type==='out'?`<input type="checkbox" class="hist-merge-chk" value="${h._id}" style="width:16px;height:16px;cursor:pointer;">`:''}</td>`:''}
       <td>${h.date}</td>
       <td><span class="badge ${h.type==='in'?'badge-green':'badge-red'}">${h.type==='in'?'▼ 입고':'▲ 출고'}</span>${h.isSample?'<span class="badge" style="background:#F3E8FF;color:#7C3AED;font-size:10px;margin-left:3px;">샘플</span>':''}</td>
       <td class="mono" style="font-size:11px;color:var(--text2)">${code}</td>
@@ -5534,8 +5557,9 @@ function renderHistory() {
         <button class="btn btn-info btn-sm" onclick="openHistoryModal('${h._id}')">수정</button>
         <button class="btn btn-danger btn-sm" onclick="deleteHistory('${h._id}')">삭제</button>
       </div></td>
-    </tr>`;}).join('');
+    </tr>`;
 }
+
 
 /* ── 이력 수정/삭제 ── */
 function hmToggleCurrency() {
@@ -6860,6 +6884,7 @@ function editItem(code) {
   priceRows.innerHTML='';
   const existingPrices=getPrices().filter(p=>p.itemName===i.name);
   existingPrices.forEach(p=>addItemPriceRow(p));
+  setTimeout(()=>{ if(typeof iphItemRenderAll==='function') iphItemRenderAll(true); if(typeof iphLockInputs==='function') iphLockInputs(true); },0);   /* [변경ERP] 입고단가·LG인정가 이력 + 잠금 */
   document.getElementById('if-price-section').style.display='';
   document.getElementById('if-code').value=i.code;
   itemDocRender();
@@ -6992,7 +7017,14 @@ async function saveItem() {
       });
     }
   }
-  await withSync(async()=>{ await window._db_addItem(obj); });
+  await withSync(async()=>{ await window._db_addItem(obj);
+    /* [변경ERP] 새 품목 등록 때도 입고 단가·LG인정가 최초 이력을 남김 (엑셀 등록과 같게) */
+    if(!editCode){
+      const base={itemCode:obj.code, itemName:obj.name, maker:obj.maker||'', changeDate:TODAY, changedBy:getCurrentUserLabel(), oldPrice:0, changeRate:0, reason:'최초 등록'};
+      if(obj.buyPrice)  await window._db_addBuyPriceHistory({...base, applyDate:obj.buyPriceDate||TODAY, newPrice:obj.buyPrice, currency:obj.buyCurrency||'KRW'});
+      if(obj.sellPrice) await window._db_addLgPriceHistory({...base, applyDate:obj.sellPriceDate||TODAY, newPrice:obj.sellPrice, currency:obj.sellCurrency||'KRW'});
+    }
+  });
 
   // ── LG P/No(코드) 변경 시 기존 문서 삭제 + 관련 이력 업데이트 ──
   if(editCode && editCode !== code) {
@@ -8601,7 +8633,7 @@ function renderBuyPriceHistoryTab() {
     if(itemFilter){ if(h.itemCode!==itemFilter && !(h.itemCode||'').includes(itemFilter) && !(h.itemName||'').includes(itemFilter)) return false; }
     return true;
   });
-  const isAdmin=(window._auth&&window._auth.currentUser&&window._auth.currentUser.email)==='sk.park@unisolec.com';
+  const isAdmin=true;   /* [변경ERP] 입고단가·LG인정가 이력 삭제는 모두에게 허용 */
   document.querySelectorAll('.bph-admin-col').forEach(el=>{ el.style.display=isAdmin?'':'none'; });
   const bodyEl=document.getElementById('bph-tab-body');
   if(!bodyEl) return;
@@ -8631,8 +8663,7 @@ function renderBuyPriceHistoryTab() {
     }).join('');
 }
 async function deleteBuyPriceHistoryEntry(id) {
-  const isAdmin=(window._auth&&window._auth.currentUser&&window._auth.currentUser.email)==='sk.park@unisolec.com';
-  if(!isAdmin){ showToast('⚠ 삭제 권한이 없습니다.'); return; }
+  /* [변경ERP] 로그인한 모든 사용자 삭제 가능 */
   const h=getBuyPriceHistory().find(x=>x._id===id); if(!h) return;
   const it=getItems().find(i=>i.code===h.itemCode)||getItem(h.itemName);
   await histDeleteWithItemSync({
@@ -8684,7 +8715,7 @@ function renderLgPriceHistoryTab() {
     if(itemFilter){ if(h.itemCode!==itemFilter && !(h.itemCode||'').includes(itemFilter) && !(h.itemName||'').includes(itemFilter)) return false; }
     return true;
   });
-  const isAdmin=(window._auth&&window._auth.currentUser&&window._auth.currentUser.email)==='sk.park@unisolec.com';
+  const isAdmin=true;   /* [변경ERP] 입고단가·LG인정가 이력 삭제는 모두에게 허용 */
   document.querySelectorAll('.lph-admin-col').forEach(el=>{ el.style.display=isAdmin?'':'none'; });
   const bodyEl=document.getElementById('lph-tab-body');
   if(!bodyEl) return;
@@ -8713,8 +8744,7 @@ function renderLgPriceHistoryTab() {
 }
 
 async function deleteLgPriceHistoryEntry(id) {
-  const isAdmin=(window._auth&&window._auth.currentUser&&window._auth.currentUser.email)==='sk.park@unisolec.com';
-  if(!isAdmin){ showToast('⚠ 삭제 권한이 없습니다.'); return; }
+  /* [변경ERP] 로그인한 모든 사용자 삭제 가능 */
   const h=getLgPriceHistory().find(x=>x._id===id); if(!h) return;
   const it=getItems().find(i=>i.code===h.itemCode)||getItem(h.itemName);
   await histDeleteWithItemSync({
@@ -8765,6 +8795,7 @@ const ORDER_STATUS_BADGE = {
 const ORDER_STEPS = ['발주요청','발주확정','입고대기','입고완료'];
 
 function renderOrders() {
+  try{ const b=document.getElementById('po-split-btn'); if(b){ const n=poMixedGroups().length; b.style.display=n?'':'none'; b.textContent=`발주서번호 납기별로 나누기 (${n})`; } }catch(e){}
   const q=(document.getElementById('ord-search')||{}).value?.toLowerCase()||'';
   const st=(document.getElementById('ord-status')||{}).value||'';
   const orders=getOrders().filter(o=>{
@@ -8900,7 +8931,7 @@ function openOrderModal(editId) {
   if(!editId) document.getElementById('om-orderer').value=poMyName();
   document.getElementById('om-mytel-who').textContent='('+poMyName()+')';
   { const o=editId?getOrders().find(x=>x._id===editId):null;
-    document.getElementById('om-pono-hint').textContent = o&&o.poNo ? '발주서번호 '+o.poNo : '발주서번호는 저장할 때 UNI+발주일-순번으로 자동 부여됩니다.'; }
+    document.getElementById('om-pono-hint').textContent = o&&o.poNo ? '발주서번호 '+o.poNo : '발주서번호는 저장할 때 UNI+발주일-순번으로 자동 부여됩니다. (발주일·공급업체·납기일이 같으면 한 장)'; }
   document.getElementById('order-modal').classList.add('open');
 }
 function closeOrderModal(){ document.getElementById('order-modal').classList.remove('open'); }
@@ -9279,17 +9310,59 @@ function poRowOf(itemName, qty, price, dueDate, note){
     qty, price, amount:Math.round(qty*price), box:bq>0?Math.ceil(qty/bq):'', dueDate:dueDate||'', note:note||'' };
 }
 /* 발주서번호: UNI + 발주일(YYMMDD) + -순번. 저장할 때 자동 부여되어 발주에 기록됨.
-   같은 발주일·같은 공급업체는 한 장이므로 같은 번호, 새 공급업체는 그날 마지막 번호 + 1 */
-function poNumber(orderDate, supplier, editId){
+   [변경ERP] 같은 발주일·같은 공급업체·같은 납기일이면 한 장(같은 번호), 하나라도 다르면 그날 마지막 번호 + 1
+   taken: 이번 저장에서 먼저 정한 번호 {납기:번호} (아직 DB에 안 올라간 것) */
+function poDueKey(d){ return String(d||''); }
+function poNumber(orderDate, supplier, editId, dueDate, taken){
   const prefix='UNI'+String(orderDate||TODAY).replace(/-/g,'').slice(2)+'-';
-  const all=getOrders();
-  const cur=editId?all.find(o=>o._id===editId):null;
-  if(cur && cur.poNo && cur.poNo.startsWith(prefix) && poNorm(cur.supplier)===poNorm(supplier)) return cur.poNo;
-  const mate=all.find(o=>o._id!==editId && o.poNo && o.poNo.startsWith(prefix) && poNorm(o.supplier)===poNorm(supplier));
+  const all=getOrders().filter(o=>o._id!==editId);
+  const due=poDueKey(dueDate);
+  if(taken && taken[due]) return taken[due];
+  /* 그 번호를 쓰는 다른 발주가 모두 같은 업체·같은 납기일 때만 함께 씀 */
+  const pure=no=>all.every(o=>o.poNo!==no || (poNorm(o.supplier)===poNorm(supplier) && poDueKey(o.dueDate)===due));
+  const cur=editId?getOrders().find(o=>o._id===editId):null;
+  if(cur && cur.poNo && cur.poNo.startsWith(prefix) && poNorm(cur.supplier)===poNorm(supplier) && pure(cur.poNo)){
+    /* 같은 업체·납기로 이미 다른 번호가 있으면 그쪽에 합침 */
+    const mate=all.find(o=>o.poNo && o.poNo!==cur.poNo && o.poNo.startsWith(prefix) && poNorm(o.supplier)===poNorm(supplier) && poDueKey(o.dueDate)===due && pure(o.poNo));
+    return mate?mate.poNo:cur.poNo;
+  }
+  const mate=all.find(o=>o.poNo && o.poNo.startsWith(prefix) && poNorm(o.supplier)===poNorm(supplier) && poDueKey(o.dueDate)===due && pure(o.poNo));
   if(mate) return mate.poNo;
   let max=0;
-  all.forEach(o=>{ if(o._id!==editId && o.poNo && o.poNo.startsWith(prefix)){ const n=parseInt(o.poNo.slice(prefix.length))||0; if(n>max) max=n; } });
+  const bump=no=>{ if(no && no.startsWith(prefix)){ const n=parseInt(no.slice(prefix.length))||0; if(n>max) max=n; } };
+  all.forEach(o=>bump(o.poNo));
+  if(cur) bump(cur.poNo);
+  if(taken) Object.values(taken).forEach(bump);
   return prefix+String(max+1).padStart(3,'0');
+}
+/* [변경ERP] 예전 규칙(날짜·업체만)으로 납기가 섞여 묶인 발주서번호 찾기 */
+function poMixedGroups(){
+  const g={};
+  getOrders().forEach(o=>{ if(o.poNo){ (g[o.poNo]=g[o.poNo]||[]).push(o); } });
+  return Object.entries(g).filter(([no,l])=>new Set(l.map(o=>poDueKey(o.dueDate))).size>1)
+    .map(([no,l])=>({no, list:l, dues:[...new Set(l.map(o=>poDueKey(o.dueDate)))].sort()}));
+}
+async function poSplitByDue(){
+  if(!isOrderAdmin()){ showToast('⚠ 발주 수정 권한이 없습니다.'); return; }
+  const groups=poMixedGroups();
+  if(!groups.length){ showToast('✓ 납기가 섞인 발주서가 없습니다.'); return; }
+  /* 미리 새 번호 계산 (가장 빠른 납기는 원래 번호 유지) */
+  const plan=[]; const used={};
+  getOrders().forEach(o=>{ if(o.poNo) used[o.poNo]=1; });
+  groups.forEach(g=>{
+    const prefix=g.no.slice(0,g.no.lastIndexOf('-')+1);
+    g.dues.forEach((d,i)=>{
+      let no=g.no;
+      if(i>0){ let max=0; Object.keys(used).forEach(k=>{ if(k.startsWith(prefix)){ const n=parseInt(k.slice(prefix.length))||0; if(n>max) max=n; } });
+        no=prefix+String(max+1).padStart(3,'0'); used[no]=1; }
+      plan.push({from:g.no, due:d, no, list:g.list.filter(o=>poDueKey(o.dueDate)===d)});
+    });
+  });
+  const msg=plan.map(p=>`${p.from} · 납기 ${p.due||'미정'} (${p.list.length}건) → ${p.no}${p.no===p.from?' (그대로)':''}`).join('\n');
+  if(!confirm(`납기일이 다른 발주가 한 발주서번호로 묶여 있습니다.\n납기별로 번호를 나눕니다.\n\n${msg}\n\n이미 업체에 보낸 발주서는 새 번호로 다시 보내야 할 수 있습니다. 계속할까요?`)) return;
+  let n=0;
+  await withSync(async()=>{ for(const p of plan){ if(p.no===p.from) continue; for(const o of p.list){ await window._db_updateOrder(o._id,{poNo:p.no}); n++; } } });
+  showToast(`✓ 발주서번호를 납기별로 나눴습니다 (${n}건 변경)`);
 }
 function poReadForm(){
   const itemName=document.getElementById('om-item').value;
@@ -9300,12 +9373,13 @@ function poReadForm(){
   const editId=document.getElementById('om-edit-id').value;
   const dueDate=document.getElementById('om-duedate').value||'';
   const first=poRowOf(itemName, qty, price, dueDate, document.getElementById('om-note').value||'');
-  /* 같은 발주일·같은 공급업체로 저장된 다른 발주도 한 장에 함께 넣음 */
-  const others=getOrders().filter(o=>o._id!==editId && o.orderDate===orderDate && poNorm(o.supplier)===poNorm(supplier) && supplier)
+  /* 같은 발주일·같은 공급업체·[변경ERP] 같은 납기일로 저장된 다른 발주도 한 장에 함께 넣음 */
+  const others=getOrders().filter(o=>o._id!==editId && o.orderDate===orderDate && poNorm(o.supplier)===poNorm(supplier) && supplier && poDueKey(o.dueDate)===poDueKey(dueDate))
     .sort((x,y)=>(x.dueDate||'').localeCompare(y.dueDate||''))
     .map(o=>poRowOf(o.itemName, o.qty||0, o.price||0, o.dueDate, o.note));
-  return Object.assign({}, first, { rows:[first, ...others], supplier, cust:poFindCustomer(supplier),
-    email:(document.getElementById('om-email').value||'').trim(), orderDate, editId, poNo:poNumber(orderDate, supplier, editId),
+  const extraRows=editId?[]:(omExtraRead(true)||[]).filter(x=>poDueKey(x.dueDate||dueDate)===poDueKey(dueDate)).map(x=>poRowOf(x.itemName, x.qty, x.price, x.dueDate||dueDate, x.note));   /* [변경ERP] 추가 품목 */
+  return Object.assign({}, first, { rows:[first, ...extraRows, ...others], supplier, cust:poFindCustomer(supplier),
+    email:(document.getElementById('om-email').value||'').trim(), orderDate, editId, poNo:poNumber(orderDate, supplier, editId, dueDate),
     staff:(document.getElementById('om-orderer').value||'').trim()||poMyName(), staffTel:(document.getElementById('om-mytel').value||'').trim() });
 }
 function poValidate(d){
@@ -9404,8 +9478,8 @@ async function poPrepare(){
     const cur=getOrders().find(o=>o._id===d.editId);
     if(cur && cur.poNo!==d.poNo) await withSync(async()=>{ await window._db_updateOrder(d.editId,{poNo:d.poNo}); });
   }
-  /* 한 장에 함께 들어간 같은 날·같은 공급업체 발주에도 같은 번호 기록 */
-  const need=getOrders().filter(o=>o._id && o._id!==d.editId && !o.poNo && o.orderDate===d.orderDate && poNorm(o.supplier)===poNorm(d.supplier));
+  /* 한 장에 함께 들어간 같은 날·같은 공급업체·같은 납기 발주에도 같은 번호 기록 */
+  const need=getOrders().filter(o=>o._id && o._id!==d.editId && o.poNo!==d.poNo && o.orderDate===d.orderDate && poNorm(o.supplier)===poNorm(d.supplier) && poDueKey(o.dueDate)===poDueKey(d.dueDate));
   if(need.length) await withSync(async()=>{ for(const o of need) await window._db_updateOrder(o._id,{poNo:d.poNo}); });
   return d;
 }
@@ -9706,7 +9780,7 @@ async function saveOrder(fromPo){
   const itemName=document.getElementById('om-item').value;
   const supplier=document.getElementById('om-supplier').value.trim();
   const qty=parseInt(document.getElementById('om-qty').value)||0;
-  const price=parseInt(document.getElementById('om-price').value)||0;
+  const price=parseFloat(document.getElementById('om-price').value)||0;   /* [변경ERP] 소수 단가($0.04 등) 유지 */
   const orderDate=document.getElementById('om-date').value;
   const dueDate=document.getElementById('om-duedate').value;
   const status=document.getElementById('om-status').value;
@@ -9714,7 +9788,11 @@ async function saveOrder(fromPo){
   const orderer=(document.getElementById('om-orderer').value||'').trim();
   if(!itemName||!supplier||!qty){showToast('⚠ 품목·공급업체·수량은 필수입니다.');return false;}
   const editId=document.getElementById('om-edit-id').value;
-  const poNo=poNumber(orderDate||TODAY, supplier, editId);       /* 발주서번호 자동 부여 */
+  const extras=editId?[]:omExtraRead();
+  if(extras===null) return false;
+  const poNo=poNumber(orderDate||TODAY, supplier, editId, dueDate);       /* 발주서번호 자동 부여 (업체·납기별) */
+  const taken={[poDueKey(dueDate)]:poNo};
+  const extraNos=extras.map(x=>{ const d=poDueKey(x.dueDate||dueDate); if(!taken[d]) taken[d]=poNumber(orderDate||TODAY, supplier, '', d, taken); return taken[d]; });
   const obj={itemName,supplier,qty,price,amount:qty*price,orderDate,dueDate,status,note,poNo,orderer};
   /* [변경ERP] 이미 입고된 수량이 있으면 단계는 입고 수량 기준으로 맞춤 */
   if(editId){
@@ -9724,10 +9802,12 @@ async function saveOrder(fromPo){
   }
   await withSync(async()=>{
     if(editId) { obj.updatedBy=getCurrentUserLabel(); await window._db_updateOrder(editId,obj); }
-    else { obj.createdBy=getCurrentUserLabel(); await window._db_addOrder(obj); }
+    else { obj.createdBy=getCurrentUserLabel(); await window._db_addOrder(obj);
+      for(let k=0;k<extras.length;k++){ const x=extras[k]; await window._db_addOrder({itemName:x.itemName, supplier, qty:x.qty, price:x.price, amount:x.qty*x.price, orderDate, dueDate:x.dueDate||dueDate, status, note:x.note, poNo:extraNos[k], orderer, createdBy:getCurrentUserLabel()}); } }
   });
   closeOrderModal();
-  showToast(fromPo?`✓ 발주를 저장했습니다 (${poNo})`:`✓ 발주 저장 완료 (${poNo})`);
+  const allNos=[...new Set([poNo,...extraNos])];
+  showToast((fromPo?`✓ 발주를 저장했습니다 (${allNos.join(', ')})`:`✓ 발주 저장 완료 (${allNos.join(', ')})`)+(extras.length?` · 품목 ${extras.length+1}개`:'')+(allNos.length>1?` · 납기별 발주서 ${allNos.length}장`:''));
   return true;
 }
 
@@ -13678,8 +13758,10 @@ function mrpOpenDaily(name){
 function mrpPoNoFactory(date){
   const prefix='UNI'+String(date||TODAY).replace(/-/g,'').slice(2)+'-';
   let max=0; const bySup={};
-  getOrders().forEach(o=>{ if(o.poNo&&o.poNo.startsWith(prefix)){ const n=parseInt(o.poNo.slice(prefix.length))||0; if(n>max) max=n; const k=poNorm(o.supplier); if(!bySup[k]) bySup[k]=o.poNo; } });
-  return sup=>{ const k=poNorm(sup); if(!bySup[k]){ max++; bySup[k]=prefix+String(max).padStart(3,'0'); } return bySup[k]; };
+  const mixed=new Set(poMixedGroups().map(g=>g.no));
+  getOrders().forEach(o=>{ if(o.poNo&&o.poNo.startsWith(prefix)){ const n=parseInt(o.poNo.slice(prefix.length))||0; if(n>max) max=n; const k=poNorm(o.supplier)+'|'+poDueKey(o.dueDate); if(!bySup[k]&&!mixed.has(o.poNo)) bySup[k]=o.poNo; } });
+  /* [변경ERP] 업체·납기가 같을 때만 같은 번호 */
+  return (sup,due)=>{ const k=poNorm(sup)+'|'+poDueKey(due); if(!bySup[k]){ max++; bySup[k]=prefix+String(max).padStart(3,'0'); } return bySup[k]; };
 }
 async function mrpCreateSelected(){
   if(!isOrderAdmin()){ showToast('⚠ 발주 등록 권한이 없습니다.'); return; }
@@ -13697,7 +13779,7 @@ async function mrpCreateSelected(){
       const supplier=mrpRowSup(p)||'미정', qty=mrpRowQty(p), price=mrpGuessPrice(p.item.name, supplier);
       await window._db_addOrderRef({itemName:p.item.name, supplier, qty, price, amount:qty*price, orderDate:TODAY,
         dueDate:p.late?p.arrive:p.needDate, status:'발주요청', receivedQty:0,
-        note:`MRP 제안: ${p.needDate} 안전재고 미달 예상 (최저 ${mrpN(p.minS)})`, poNo:poOf(supplier), orderer:me,
+        note:`MRP 제안: ${p.needDate} 안전재고 미달 예상 (최저 ${mrpN(p.minS)})`, poNo:poOf(supplier, p.late?p.arrive:p.needDate), orderer:me,
         source:'mrp', mrpNeedDate:p.needDate, createdBy:getCurrentUserLabel()});
       ok++;
     }
@@ -14140,7 +14222,7 @@ async function mrpAutoCheck(){
         const supplier=mrpGuessSupplier(i.name)||'미정', price=mrpGuessPrice(i.name, supplier), lt=parseInt(i.leadtime)||0;
         try{
           const made=await window._db_createAutoOrderOnce(id,{itemName:i.name, supplier, qty:x.qty, price, amount:x.qty*price,
-            orderDate:TODAY, dueDate:lt?dsAddDays(TODAY,lt):'', status:'발주요청', receivedQty:0, poNo:poOf(supplier), orderer:'자동발주',
+            orderDate:TODAY, dueDate:lt?dsAddDays(TODAY,lt):'', status:'발주요청', receivedQty:0, poNo:poOf(supplier, lt?dsAddDays(TODAY,lt):''), orderer:'자동발주',
             note:`자동발주: 안전재고 ${mrpN(x.safe)} 미달 (현재고 ${mrpN(x.stock)} + 발주잔량 ${mrpN(x.open)} − 판매주문 ${mrpN(x.so)} = ${mrpN(x.net)})`,
             source:'auto', createdBy:'자동발주 · '+getCurrentUserLabel()});
           if(made) created.push({name:i.name, qty:x.qty, unit:i.unit||''});
@@ -14750,6 +14832,202 @@ function priceSanityOk(price, cur, label){
 <script>
 /* [변경ERP] 옛 버전이 [수정]할 때마다 사유 끝에 덧붙인 ' · 이력 수정' 반복을 걷어냄 */
 function _cleanHistReason(r){ return String(r||'').replace(/(\s*·\s*이력 수정)+$/,'').trim(); }
+</script>
+
+<script>
+/* [변경ERP] 품목 수정 → 입고 단가 / LG인정가 바로 아래에 이력 표시 (추가·수정·삭제) */
+const IPH_KIND={
+  buy:{label:'입고 단가', box:'if-buy-hist', get:()=>getBuyPriceHistory(), upd:(id,o)=>window._db_updateBuyPriceHistory(id,o), add:o=>window._db_addBuyPriceHistory(o), del:id=>deleteBuyPriceHistoryEntry(id),
+       fPrice:'buyPrice', fCur:'buyCurrency', fDate:'buyPriceDate', inPrice:'if-buyprice', inCur:'if-buyprice-cur', inDate:'if-buyprice-date'},
+  lg: {label:'LG인정가', box:'if-lg-hist', get:()=>getLgPriceHistory(), upd:(id,o)=>window._db_updateLgPriceHistory(id,o), add:o=>window._db_addLgPriceHistory(o), del:id=>deleteLgPriceHistoryEntry(id),
+       fPrice:'sellPrice', fCur:'sellCurrency', fDate:'sellPriceDate', inPrice:'if-sellprice', inCur:'if-sellprice-cur', inDate:'if-sellprice-date'}
+};
+const _iphOpen={};
+function _iphItem(){ const code=(document.getElementById('if-edit-code')||{}).value; return code?getItems().find(i=>i.code===code):null; }
+function _iphList(kind){
+  const it=_iphItem(); if(!it) return [];
+  const dOf=h=>h.applyDate||h.changeDate||'';
+  return IPH_KIND[kind].get().filter(h=>h.itemCode?h.itemCode===it.code:h.itemName===it.name)
+    .sort((a,b)=>dOf(b).localeCompare(dOf(a))||((((b.createdAt||{}).seconds)||0)-(((a.createdAt||{}).seconds)||0)));
+}
+function iphItemRenderAll(force){
+  const ae=document.activeElement; if(!force&&ae&&ae.id&&ae.id.startsWith('iqh-')) return;
+  const wrap=document.getElementById('if-ph-wrap'); if(!wrap) return;
+  const it=_iphItem(); if(!it){ wrap.style.display='none'; return; }
+  wrap.style.display='grid'; iphRender('buy'); iphRender('lg');
+}
+function iphRender(kind){
+  const K=IPH_KIND[kind], box=document.getElementById(K.box), it=_iphItem(); if(!box||!it) return;
+  const list=_iphList(kind), open=_iphOpen[kind]!==undefined?_iphOpen[kind]:list.length<=5;
+  const e=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):'₩'+Number(v||0).toLocaleString(undefined,{maximumFractionDigits:6});
+  const itCur=it[K.fCur]||'KRW';
+  const inp='height:28px;font-size:12px;padding:0 6px;';
+  box.innerHTML=`<div style="display:flex;gap:8px;align-items:center;font-size:11px;color:var(--text2);cursor:pointer;" onclick="_iphOpen['${kind}']=!(${open});iphRender('${kind}')">
+      <span>${open?'▾':'▸'} ${K.label} 이력 <b>${list.length}</b>건</span><span style="color:var(--blue)">🔒 위 값은 이력으로만 바뀝니다</span>
+      ${list[0]?`<span style="color:var(--text3)">· 최신 ${f(list[0].newPrice,list[0].currency||itCur)} (${e(list[0].applyDate||list[0].changeDate||'')}부터)</span>`:'<span style="color:var(--text3)">· 이력 없음</span>'}
+    </div>
+    ${!list.length&&Number(it[K.fPrice]||0)>0?`<div style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11px;color:var(--text2);">
+      <span>지금 값 ${f(it[K.fPrice],itCur)}${it[K.fDate]?' ('+e(it[K.fDate])+'부터)':''}이 이력에 없습니다.</span>
+      <button type="button" class="btn btn-info btn-sm" style="white-space:nowrap;" onclick="iphMakeFromItem('${kind}')">지금 값으로 이력 만들기</button></div>`:''}
+    ${open?`<div style="display:flex;flex-direction:column;gap:4px;margin-top:6px;">${list.map((h,k)=>`
+      <div style="display:grid;grid-template-columns:122px 70px minmax(60px,1fr) auto auto;gap:4px;align-items:center;${k===0?'background:var(--blue-bg);border-radius:6px;padding:2px 3px;':'padding:0 3px;'}">
+        <input class="form-control" type="date" id="iqh-date-${h._id}" value="${e(h.applyDate||h.changeDate||'')}" style="${inp}">
+        <select class="form-control" id="iqh-cur-${h._id}" style="${inp}"><option value="KRW"${(h.currency||itCur)==='KRW'?' selected':''}>₩ KRW</option><option value="USD"${(h.currency||itCur)==='USD'?' selected':''}>$ USD</option></select>
+        <input class="form-control" type="number" step="any" min="0" id="iqh-price-${h._id}" value="${Number(h.newPrice)}" style="${inp}" title="${e([h.reason, h.changedBy||h.createdBy?'등록 '+(h.changedBy||h.createdBy):'', h.updatedBy?'수정 '+h.updatedBy+(h.updatedOn?' ('+h.updatedOn+')':''):''].filter(Boolean).join(' · '))}">
+        <button type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap;padding:0 8px;" onclick="iphSave('${kind}','${h._id}')">수정</button>
+        <button type="button" class="btn btn-danger btn-sm" style="white-space:nowrap;padding:0 8px;" onclick="iphDelete('${kind}','${h._id}')">삭제</button>
+      </div>`).join('')}
+      <div style="display:grid;grid-template-columns:122px 70px minmax(60px,1fr) auto;gap:4px;align-items:center;border:1px dashed var(--border2);border-radius:6px;padding:2px 3px;">
+        <input class="form-control" type="date" id="iqh-new-date-${kind}" style="${inp}">
+        <select class="form-control" id="iqh-new-cur-${kind}" style="${inp}"><option value="KRW"${itCur==='KRW'?' selected':''}>₩ KRW</option><option value="USD"${itCur==='USD'?' selected':''}>$ USD</option></select>
+        <input class="form-control" type="number" step="any" min="0" id="iqh-new-price-${kind}" placeholder="단가" style="${inp}">
+        <button type="button" class="btn btn-primary btn-sm" onclick="iphAdd('${kind}')">+ 추가</button>
+      </div></div>`:''}`;
+}
+/* 품목 값이 바뀌면 열려 있는 입력칸도 맞춤 */
+function _iphSyncInputs(kind){
+  const K=IPH_KIND[kind], it=_iphItem(); if(!it) return;
+  const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.value=v; };
+  set(K.inPrice, it[K.fPrice]||0); set(K.inCur, it[K.fCur]||'KRW'); set(K.inDate, it[K.fDate]||'');
+}
+async function _iphAskUpdateItem(kind, price, cur, date){
+  const K=IPH_KIND[kind], it=_iphItem(); if(!it) return;
+  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):Number(v||0).toLocaleString(undefined,{maximumFractionDigits:6})+'원';
+  if(Number(it[K.fPrice]||0)===Number(price) && (it[K.fCur]||'KRW')===cur && (it[K.fDate]||'')===date) return;
+  if(!confirm(`가장 최근 ${K.label} 이력이 ${f(price,cur)} (${date}부터)이 됐습니다.\n품목의 ${K.label} ${f(it[K.fPrice]||0,it[K.fCur])}${it[K.fDate]?' ('+it[K.fDate]+')':''}도 이 값으로 바꿀까요?`)) return;
+  await withSync(async()=>{ await window._db_updateItem(it.code,{[K.fPrice]:Number(price), [K.fCur]:cur, [K.fDate]:date}); });
+  setTimeout(()=>_iphSyncInputs(kind),400);
+}
+async function iphSave(kind, hid){
+  const K=IPH_KIND[kind], h=K.get().find(x=>x._id===hid), it=_iphItem(); if(!h||!it) return;
+  const date=document.getElementById('iqh-date-'+hid).value, cur=document.getElementById('iqh-cur-'+hid).value;
+  const price=parseFloat(document.getElementById('iqh-price-'+hid).value);
+  if(!date||!(price>0)){ showToast('⚠ 적용일과 단가를 넣어 주세요'); return; }
+  if(!priceSanityOk(price,cur,K.label)) return;
+  const hCur=h.currency||it[K.fCur]||'KRW';
+  if(date===(h.applyDate||h.changeDate||'') && price===Number(h.newPrice) && cur===hCur && !!h.currency){ showToast('바뀐 내용이 없습니다'); return; }
+  await withSync(async()=>{ await K.upd(hid,{applyDate:date, newPrice:price, currency:cur, reason:_cleanHistReason(h.reason), updatedBy:getCurrentUserLabel(), updatedOn:TODAY}); });
+  showToast(`✓ ${K.label} 이력을 고쳤습니다`);
+  setTimeout(async()=>{ const L=_iphList(kind)[0]; if(L) await _iphAskUpdateItem(kind, Number(L.newPrice), L.currency||it[K.fCur]||'KRW', L.applyDate||L.changeDate||''); iphRender(kind); },500);
+}
+async function iphDelete(kind, hid){
+  await IPH_KIND[kind].del(hid);   /* 최신 이력이면 품목 값도 이전 단가로 바꿀지 같은 창에서 물어봄 */
+  setTimeout(()=>{ _iphSyncInputs(kind); iphRender(kind); },600);
+}
+async function iphAdd(kind){
+  const K=IPH_KIND[kind], it=_iphItem(); if(!it) return;
+  const date=document.getElementById('iqh-new-date-'+kind).value, cur=document.getElementById('iqh-new-cur-'+kind).value;
+  const price=parseFloat(document.getElementById('iqh-new-price-'+kind).value);
+  if(!date||!(price>0)){ showToast('⚠ 적용일과 단가를 넣어 주세요'); return; }
+  if(!priceSanityOk(price,cur,K.label)) return;
+  const list=_iphList(kind), dOf=h=>h.applyDate||h.changeDate||'';
+  if(list.some(h=>dOf(h)===date&&Number(h.newPrice)===price&&(h.currency||cur)===cur)){ showToast('⚠ 같은 적용일·단가 이력이 이미 있습니다'); return; }
+  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):Number(v||0).toLocaleString(undefined,{maximumFractionDigits:6})+'원';
+  const latest=list[0], isNewest=!latest||date>=dOf(latest);
+  const prev=list.filter(h=>dOf(h)<date)[0], next=list.filter(h=>dOf(h)>date).sort((a,b)=>dOf(a).localeCompare(dOf(b)))[0];
+  let msg=`${it.code} ${it.name}\n${K.label} 이력 추가: ${f(price,cur)} · 적용일 ${date}`;
+  if(!isNewest){ const x=new Date(dOf(next)+'T00:00'); x.setDate(x.getDate()-1);
+    msg+=`\n\n이 단가는 ${date} ~ ${localYmd(x)} 기간에만 적용됩니다.\n지금 ${K.label} ${f(latest.newPrice,latest.currency||cur)} (${dOf(latest)}부터)는 바뀌지 않습니다.`; }
+  if(!confirm(msg+'\n\n추가할까요?')) return;
+  const old=prev?Number(prev.newPrice):0;
+  await withSync(async()=>{ await K.add({itemCode:it.code, itemName:it.name, maker:it.maker||'', oldPrice:old, newPrice:price, currency:cur,
+    changeRate:old?Math.round((price-old)/old*1000)/10:0, applyDate:date, changeDate:TODAY, changedBy:getCurrentUserLabel(), reason:'이력 직접 추가'}); });
+  showToast(`✓ ${K.label} 이력을 추가했습니다`);
+  ['iqh-new-date-','iqh-new-price-'].forEach(k=>{ const el=document.getElementById(k+kind); if(el) el.value=''; });
+  setTimeout(async()=>{ if(isNewest) await _iphAskUpdateItem(kind, price, cur, date); iphRender(kind); },500);
+}
+</script>
+
+<script>
+/* [변경ERP] 품목 수정에서는 입고 단가·LG인정가 칸을 잠그고 아래 이력에서만 바꾸게 함 (새 품목 등록 때는 입력 가능) */
+function iphLockInputs(on){
+  ['if-buyprice','if-buyprice-cur','if-buyprice-date','if-sellprice','if-sellprice-cur','if-sellprice-date'].forEach(id=>{
+    const el=document.getElementById(id); if(!el) return;
+    if(el.tagName==='SELECT') el.disabled=!!on; else el.readOnly=!!on;
+    el.style.background=on?'var(--surface2)':''; el.style.color=on?'var(--text2)':''; el.style.cursor=on?'not-allowed':'';
+    el.title=on?'단가 변경은 아래 [이력]에서 추가·수정하세요':'';
+  });
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  /* 새 품목 등록 창을 열면 잠금 해제 */
+  const _origOpen=window.openItemModal;
+  if(typeof _origOpen==='function') window.openItemModal=function(){ const r=_origOpen.apply(this,arguments); try{ iphLockInputs(false); const w=document.getElementById('if-ph-wrap'); if(w) w.style.display='none'; }catch(e){} return r; };
+});
+</script>
+
+<script>
+/* [변경ERP] 이력이 하나도 없는 입고 단가·LG인정가 → 품목의 지금 값으로 이력 1건 만들기 */
+async function iphMakeFromItem(kind){
+  const K=IPH_KIND[kind], it=_iphItem(); if(!it) return;
+  const price=Number(it[K.fPrice]||0), cur=it[K.fCur]||'KRW', date=it[K.fDate]||TODAY;
+  if(!(price>0)) return;
+  const f=(v,c)=>(c||'KRW')==='USD'?'$'+Number(v):Number(v||0).toLocaleString(undefined,{maximumFractionDigits:6})+'원';
+  if(!confirm(`${it.code} ${it.name}\n${K.label} ${f(price,cur)} · 적용일 ${date}${it[K.fDate]?'':' (적용일이 비어 있어 오늘로)'}\n\n이 값으로 이력을 만들까요?`)) return;
+  await withSync(async()=>{
+    await K.add({itemCode:it.code, itemName:it.name, maker:it.maker||'', oldPrice:0, newPrice:price, currency:cur, changeRate:0, applyDate:date, changeDate:TODAY, changedBy:getCurrentUserLabel(), reason:'품목 값으로 이력 생성'});
+    if(!it[K.fDate]) await window._db_updateItem(it.code,{[K.fDate]:date});
+  });
+  showToast(`✓ ${K.label} 이력을 만들었습니다`);
+  setTimeout(()=>{ _iphSyncInputs(kind); iphRender(kind); },500);
+}
+</script>
+
+<script>
+/* [변경ERP] 발주 등록: 여러 품목 한 번에 */
+let _omx=0;
+function _omItemOf(v){ v=String(v||'').trim(); if(!v) return null;
+  return getItems().find(i=>`${i.code} — ${i.name}`===v)||getItems().find(i=>i.code===v)||getItems().find(i=>i.name===v)||null; }
+function omExtraReset(editId){
+  const box=document.getElementById('om-multi'); if(!box) return;
+  document.getElementById('om-extra-rows').innerHTML=''; document.getElementById('om-extra-total').textContent='';
+  box.style.display=editId?'none':'';
+  const md=document.querySelector('#order-modal .modal'); if(md) md.style.width=editId?'':'min(780px,96vw)';   /* 여러 품목 줄이 들어가게 넓힘 */
+  const dl=document.getElementById('om-extra-dl'); if(dl) dl.innerHTML=getItems().map(i=>`<option value="${String(i.code+' — '+i.name).replace(/"/g,'&quot;')}">`).join('');
+}
+function omExtraAdd(){
+  const i=++_omx, due=document.getElementById('om-duedate').value||'';
+  const row=document.createElement('div'); row.id='omx-'+i;
+  row.style.cssText='display:grid;grid-template-columns:minmax(160px,2fr) 80px 80px 132px minmax(70px,1fr) auto;gap:4px;align-items:center;';
+  const st='height:32px;font-size:12px;padding:0 8px;';
+  row.innerHTML=`<input class="form-control" id="omx-item-${i}" list="om-extra-dl" placeholder="코드·품목명" style="${st}" onchange="omExtraPick(${i})">
+    <input class="form-control" type="number" min="0" id="omx-qty-${i}" placeholder="수량" style="${st}" oninput="omExtraTotal()">
+    <input class="form-control" type="number" min="0" step="any" id="omx-price-${i}" placeholder="단가" style="${st}" oninput="omExtraTotal()">
+    <input class="form-control" type="date" id="omx-due-${i}" value="${due}" title="납기 (비우면 위 납기)" style="${st}">
+    <input class="form-control" id="omx-note-${i}" placeholder="비고" style="${st}">
+    <button type="button" class="btn btn-secondary btn-sm" style="color:var(--red);border-color:var(--red);padding:0 8px;" onclick="document.getElementById('omx-${i}').remove();omExtraTotal()">×</button>`;
+  document.getElementById('om-extra-rows').appendChild(row);
+  document.getElementById('omx-item-'+i).focus();
+}
+function omExtraPick(i){
+  const it=_omItemOf(document.getElementById('omx-item-'+i).value), pr=document.getElementById('omx-price-'+i);
+  if(!it){ showToast('⚠ 목록에서 품목을 골라 주세요'); return; }
+  document.getElementById('omx-item-'+i).value=`${it.code} — ${it.name}`;
+  const sup=(document.getElementById('om-supplier').value||'').trim();
+  if(pr && !pr.value){ let p=0; try{ p=mrpGuessPrice(it.name, sup); }catch(e){ p=Number(it.buyPrice)||0; } pr.value=p||''; }
+  omExtraTotal();
+}
+function omExtraTotal(){
+  const xs=omExtraRead(true)||[]; const el=document.getElementById('om-extra-total'); if(!el) return;
+  el.textContent=xs.length?`추가 품목 ${xs.length}개 · 금액 ${won(Math.round(xs.reduce((a,x)=>a+x.qty*x.price,0)))}`:'';
+}
+/* quiet=true: 화면 확인 없이 유효한 줄만 / false: 잘못된 줄 있으면 알리고 null */
+function omExtraRead(quiet){
+  const out=[];
+  for(const row of document.querySelectorAll('#om-extra-rows > div[id^="omx-"]')){
+    const i=row.id.replace('omx-','');
+    const raw=(document.getElementById('omx-item-'+i).value||'').trim(), it=_omItemOf(raw);
+    const qty=parseFloat(document.getElementById('omx-qty-'+i).value)||0, price=parseFloat(document.getElementById('omx-price-'+i).value)||0;
+    if(!raw && !qty) continue;
+    if(!it||!qty){ if(quiet) continue; showToast(`⚠ 추가 품목 ${raw||'(빈 줄)'}: 품목과 수량을 확인하세요`); return null; }
+    out.push({itemName:it.name, qty, price, dueDate:document.getElementById('omx-due-'+i).value||'', note:(document.getElementById('omx-note-'+i).value||'').trim()});
+  }
+  return out;
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  const _o=window.openOrderModal;
+  if(typeof _o==='function') window.openOrderModal=function(editId){ const r=_o.apply(this,arguments); try{ omExtraReset(editId); }catch(e){} return r; };
+});
 </script>
 </body>
 </html>
